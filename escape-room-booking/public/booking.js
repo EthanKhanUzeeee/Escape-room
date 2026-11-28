@@ -349,7 +349,17 @@ function setStep(n) {
   $('#stepLabel').textContent = n === 1 ? 'Step 1 of 2 · Your team' : n === 2 ? 'Step 2 of 2 · Payment' : 'All set';
   $('#sheetTitle').textContent = n === 3 ? 'Booking received' : 'Your booking';
   showFormError('');
-  if (n === 2) fillPayment();
+  if (n === 2) 
+      fillPayment();
+  
+      if (window.turnstile) {
+      try {
+        window.turnstile.reset('#bookingTurnstile');
+      } catch (err) {
+        console.warn('Turnstile is not ready yet.');
+      }
+    }
+  }
   $('#bookForm .sheet-body').scrollTop = 0;
 }
 
@@ -390,12 +400,21 @@ async function onSubmit(e) {
 
 async function submitBooking() {
   if (S.submitting) return;
+  const turnstileToken = document.querySelector(
+    '#bookForm [name="cf-turnstile-response"]'
+  )?.value;
+
+  if (!turnstileToken) {
+    showFormError('Please complete the human verification.');
+    return;
+  }
   S.submitting = true;
   const btn = $('#nextBtn');
   btn.disabled = true;
   btn.textContent = 'Submitting…';
   showFormError('');
   const payload = {
+    turnstileToken: turnstileToken,
     type: S.type,
     slotId: S.pick.slotId,
     roomId: S.pick.roomId,
@@ -429,6 +448,10 @@ async function submitBooking() {
     }
   } finally {
     S.submitting = false;
+
+    if (S.step === 2 && window.turnstile) {
+      window.turnstile.reset('#bookingTurnstile');
+    }
   }
 }
 
