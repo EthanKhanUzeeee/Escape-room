@@ -423,9 +423,9 @@ function isStaff(req) {
 
 // Stop a script from filling every room with fake bookings. Real customers stay well under these.
 const LIMITS = {
-  perAddressPerHour: 10, // bookings from one internet address in an hour
-  perAddressWaiting: 36, // spots from one internet address still waiting for payment review
-  perContactWaiting: 2, // bookings per email, and per mobile number, still waiting for payment review
+  perAddressPerHour: 5, // bookings from one internet address in an hour
+  perAddressWaiting: 18, // spots from one internet address still waiting for payment review
+  perContactWaiting: 1, // bookings per email, and per mobile number, still waiting for payment review
 };
 const bookingsByAddress = new Map(); // address → [{ at, bookingId }], kept in memory only
 
