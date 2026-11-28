@@ -95,15 +95,7 @@
 
       <div class="reg-body" id="regBody">
         <p>Welcome! How are you joining?</p>
-        <div class="ticket-types" id="ticketTypes" role="radiogroup" aria-label="How you're joining">
-          <div class="ticket-type" data-type="team">
-            <button type="button" class="tt-main" role="radio" aria-checked="false">
-              <span class="tt-radio" aria-hidden="true"></span>
-              <span class="tt-text"><strong>Full Team · <span data-cap></span> players</strong><span class="small muted">A whole room for your team.</span></span>
-              <span class="tt-price" data-price></span>
-            </button>
-          </div>
-          <div class="ticket-type" data-type="group">
+        <div class="ticket-type" data-type="group">
             <button type="button" class="tt-main" role="radio" aria-checked="false">
               <span class="tt-radio" aria-hidden="true"></span>
               <span class="tt-text"><strong>Small Group or Solo · 1–<span data-cap></span> players</strong><span class="small muted">We'll fill your room with other players booking the same time.</span></span>
@@ -124,6 +116,14 @@
               <span>How many in your group?</span>
               <div class="stepper"><button type="button" data-step="-1" aria-label="One fewer player">−</button><output data-size>1</output><button type="button" data-step="1" aria-label="One more player">+</button></div>
             </div>
+          </div>
+        <div class="ticket-types" id="ticketTypes" role="radiogroup" aria-label="How you're joining">
+          <div class="ticket-type" data-type="team">
+            <button type="button" class="tt-main" role="radio" aria-checked="false">
+              <span class="tt-radio" aria-hidden="true"></span>
+              <span class="tt-text"><strong>Full Team · <span data-cap></span> players</strong><span class="small muted">A whole room for your team.</span></span>
+              <span class="tt-price" data-price></span>
+            </button>
           </div>
         </div>
 
