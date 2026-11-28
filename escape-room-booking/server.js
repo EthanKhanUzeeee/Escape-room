@@ -1061,9 +1061,59 @@ function ticketView(b) {
 }
 
 /* --------------------------------------------------------- public handlers */
+async function verifyTurnstile(token) {
+  const secret = process.env.TURNSTILE_SECRET_KEY;
+  const hostname = process.env.TURNSTILE_HOSTNAME;
 
+  if (!secret || !hostname) {
+    return false;
+  }
+
+  if (typeof token !== 'string' ||
+      !token ||
+      token.length > 2048) {
+    return false;
+  }
+
+  try {
+    const response = await fetch(
+      'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          secret: secret,
+          response: token
+        }),
+        signal: AbortSignal.timeout(10000)
+      }
+    );
+
+    if (!response.ok) {
+      return false;
+    }
+
+    const result = await response.json();
+
+    return result.success === true &&
+           result.hostname === hostname &&
+           result.action === 'booking';
+
+  } catch (err) {
+    console.error('Turnstile verification failed:', err.message);
+    return false;
+  }
+}
 async function handleBook(req, res) {
   const b = await readJson(req);
+  if (!(await verifyTurnstile(b.turnstileToken))) {
+    throw httpError(
+      400,
+      'Human verification failed. Please try again.'
+    );
+  }
   const s = db.settings;
   if (!s.registrationOpen) throw httpError(403, 'Booking is closed.');
   if (!TYPES.includes(b.type)) throw httpError(400, 'Choose how you’re joining.');
@@ -2089,9 +2139,18 @@ const MIME = {
 };
 
 const CSP = [
-  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com", "img-src 'self' data: blob:", "media-src 'self' blob:", "connect-src 'self'",
-  "frame-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+  "default-src 'self'",
+  "script-src 'self' https://challenges.cloudflare.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "connect-src 'self' https://challenges.cloudflare.com",
+  "frame-src 'self' https://challenges.cloudflare.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
 ].join('; ');
 
 function sendFile(req, res, file, { html = false, cache = 'no-cache' } = {}) {
