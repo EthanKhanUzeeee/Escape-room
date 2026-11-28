@@ -2,7 +2,7 @@
 /* Public booking page: ticket type → room + time grid → two-step form. */
 
 const SAVED_KEY = 'escape-room:booking';
-const S = { ev: null, type: null, size: { group: 1, private: 1 }, pick: null, step: 1, submitting: false };
+const S = { ev: null, type: 'group', size: { group: 1, private: 1 }, pick: null, step: 1, submitting: false };
 const bookDialog = $('#bookDialog');
 const findDialog = $('#findDialog');
 let receipt;
