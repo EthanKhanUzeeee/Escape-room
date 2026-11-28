@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/static/base.css">
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/site.css">
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 </head>
 <body class="site">
 <header class="topbar">
@@ -294,6 +295,13 @@
           <input id="referenceNo" required maxlength="60" autocomplete="off" placeholder="From your GCash, Maya or bank receipt">
         </div>
         <label class="check"><input type="checkbox" id="confirmBox" required> <span>I paid the amount above and the details are correct.</span></label>
+        <div id="bookingTurnstile"
+         class="cf-turnstile"
+         data-sitekey="0x4AAAAAAGXELlKwgWNpKg9l"
+         data-theme="dark"
+         data-action="booking"
+         data-size="flexible">
+        </div>
       </div>
 
       <div class="step" id="step3" hidden>
