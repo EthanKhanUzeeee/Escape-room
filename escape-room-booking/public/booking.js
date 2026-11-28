@@ -349,7 +349,7 @@ function setStep(n) {
   $('#stepLabel').textContent = n === 1 ? 'Step 1 of 2 · Your team' : n === 2 ? 'Step 2 of 2 · Payment' : 'All set';
   $('#sheetTitle').textContent = n === 3 ? 'Booking received' : 'Your booking';
   showFormError('');
-  if (n === 2) 
+  if (n === 2) {
       fillPayment();
   
       if (window.turnstile) {
