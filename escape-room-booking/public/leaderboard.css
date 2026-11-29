@@ -1,196 +1,216 @@
 /*
- * TV leaderboard (/leaderboard): one screen, three rooms side by side, each with its top 6, readable from across
- * the room. Uses the public site's after-dark colours and each room's own lettering and light (site.css:
- * .tone-house, .tone-museum, .tone-lab).
- *
- * Every size is in rem, and 1rem is tied to the screen: 16px on a 1920×1080 TV, 32px on 4K, about 10.7px on 720p.
- * So the whole board scales as one picture: the same layout, the same line breaks and the same proportions on any
- * TV, with nothing shrinking or moving. Upright screens and phones get a stacked layout instead (bottom of file).
+ * TV leaderboard (/leaderboard): three rooms side by side, each dressed as its own room.
+ *   tone-house  → Lihim ni Lola: a torn, candle-lit family archive (typewriter, aged paper, dried-blood ink)
+ *   tone-museum → Night at the Museum: antiquities wing after dark (carved gold, red emergency lamp)
+ *   tone-lab    → Resident Evil: survival-horror (blood, stencil type, scanlines, FINE / CAUTION / DANGER health status)
+ * Everything is in rem and 1rem is tied to the screen (16px on 1080p), so the board scales as one picture.
+ * Self-contained: no base.css / site.css needed.
  */
 
-html.tv-html { font-size: min(100vw / 120, 100vh / 67.5); } /* the 16:9 design is 120rem × 67.5rem */
+*, *::before, *::after { box-sizing: border-box; }
+html.tv-html { font-size: min(100vw / 120, 100vh / 67.5); }
 
 body.tv {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  height: 100vh;
-  height: 100dvh;
-  margin: 0;
-  padding: 2rem 3rem 2.25rem;
-  overflow: hidden;
-  background:
-    radial-gradient(80% 60% at 50% 0%, rgb(233 166 76 / 0.08), transparent 70%),
-    var(--bg);
-  color: var(--ink);
-  font-size: 1rem;
+  display: flex; flex-direction: column; gap: 1.25rem;
+  height: 100vh; height: 100dvh; margin: 0;
+  padding: 1.5rem 2.5rem 2.25rem; overflow: hidden;
+  background: radial-gradient(90% 60% at 50% 0%, #2a211a, #0a0908 70%);
+  color: #efe6d6; font: 500 1rem/1.3 "Inter", system-ui, sans-serif;
 }
 body.tv.is-idle { cursor: none; }
 
 /* ------------------------------------------------------------------ heading */
-
 .tv-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 2rem; }
-.tv-kicker { justify-self: start; font-size: 1.35rem; letter-spacing: 0.18em; }
-.tv-title { font: 800 5.5rem/0.9 var(--font-display); letter-spacing: 0.03em; text-align: center; text-transform: uppercase; }
+.tv-kicker { justify-self: start; margin: 0; font: 400 1.3rem/1 "Special Elite", monospace; color: #8f7e66; }
+.tv-title { margin: 0; font: 800 4.4rem/0.9 "Big Shoulders Display", Impact, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: #f3ead8; text-shadow: 0 0 1.5rem rgb(255 190 110 / 0.25); }
 .tv-head-side { justify-self: end; }
-.tv-full {
-  min-height: 2.6rem;
-  padding: 0 1.1rem;
-  border: 0.0625rem solid var(--line-strong);
-  border-radius: 0.65rem;
-  background: transparent;
-  color: var(--ink-2);
-  font: 600 0.9rem/1 var(--font-body);
-  cursor: pointer;
-}
-.tv-full:hover { color: var(--ink); border-color: var(--ink-3); }
+.tv-full { min-height: 2.6rem; padding: 0 1.1rem; border: 0.0625rem solid #5a4d3e; border-radius: 0.5rem; background: transparent; color: #b9a98f; font: 600 0.9rem/1 "Inter", sans-serif; cursor: pointer; }
+.tv-full:hover { color: #fff; border-color: #9a8869; }
 body.tv.is-idle .tv-full { visibility: hidden; }
 
 /* -------------------------------------------------------------------- rooms */
-
 .tv-rooms { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.75rem; }
 
 .tv-room {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
-  min-width: 0;
-  min-height: 0;
-  padding: 1.5rem 1.6rem 1.25rem;
-  border: 0.0625rem solid color-mix(in srgb, var(--tone) 35%, var(--line));
-  border-radius: 1.4rem;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 12%, var(--surface)), var(--surface) 40%);
-  box-shadow: var(--shadow);
+  position: relative; display: flex; flex-direction: column; gap: 0.8rem;
+  min-width: 0; min-height: 0; padding: 1.5rem 1.5rem 1.2rem; overflow: hidden;
+  background: var(--panel); border: var(--frame); border-radius: var(--radius); color: var(--ink);
+  box-shadow: 0 1rem 3rem #000a;
 }
-/* room names get room for two lines in every column, so the rows line up across the screen */
+.tv-room > * { position: relative; z-index: 1; }
+.tv-room::before, .tv-room::after { content: ""; position: absolute; pointer-events: none; z-index: 0; }
+
 .tv-room-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-  min-height: calc(2 * 1.05 * 2.5rem + 0.8rem);
-  padding-bottom: 0.8rem;
-  border-bottom: 0.15rem solid color-mix(in srgb, var(--tone) 60%, transparent);
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem;
+  min-height: calc(2 * 1.05 * 2.5rem + 0.8rem); padding-bottom: 0.8rem; border-bottom: var(--rule);
 }
-.tv-room-name { font-family: var(--room-font); font-weight: var(--room-weight); font-size: 2.5rem; line-height: 1.05; color: var(--tone); }
-.tv-level { flex: none; font: 400 1.05rem/1.4 var(--font-story); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
-
-/* ---------------------------------------------------------------- the top 6 */
-
-.tv-cols, .tv-row { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr) auto; align-items: center; gap: 1rem; }
-.tv-cols { padding: 0 1rem; color: var(--ink-3); }
-.tv-cols span { font: 600 0.8rem/1 var(--font-body); letter-spacing: 0.1em; text-transform: uppercase; }
+.tv-room-name { margin: 0; font: var(--name-font); font-size: 2.5rem; line-height: 1.05; color: var(--accent); text-shadow: var(--name-glow); }
+.tv-level { flex: none; font: 400 1.05rem/1.4 var(--meta-font); color: var(--muted); }
+.tv-cols, .tv-row { display: grid; grid-template-columns: 3.8rem minmax(0, 1fr) auto; align-items: center; gap: 1rem; }
+.tv-cols { padding: 0 1rem; color: var(--muted); font: 500 0.85rem/1 var(--meta-font); }
 .tv-cols span:last-child { justify-self: end; }
 
-/* the rows share the column's height, so six of them always fill the box */
-.tv-list {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-rows: repeat(var(--rows, 6), minmax(0, 1fr));
-  gap: 0.55rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.tv-row {
-  min-height: 0;
-  padding: 0.4rem 1rem;
-  border-radius: 0.9rem;
-  background: var(--surface-2);
-}
-.tv-row.rank-1 { background: color-mix(in srgb, var(--tone) 14%, var(--surface-2)); }
+/* the top 3 stand taller, like a podium, and the rows share the box so six always fill it */
+.tv-list { flex: 1; min-height: 0; display: grid; grid-template-rows: var(--tpl, repeat(6, minmax(0, 1fr))); gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.tv-row { min-height: 0; padding: 0.4rem 1rem; background: var(--row); color: var(--row-ink); border: var(--row-border); border-radius: var(--row-radius); box-shadow: var(--row-shadow); }
+.tv-row.rank-1 { background: var(--row-1); }
 
+.tv-team { display: -webkit-box; overflow: hidden; font: var(--team-font); font-size: 1.55rem; line-height: 1.2; overflow-wrap: anywhere; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rank-1 .tv-team { font-size: 1.95rem; }
+.tv-result { display: grid; justify-items: end; gap: 0.4rem; }
+.tv-time { font: var(--time-font); font-size: 2.3rem; line-height: 1; font-variant-numeric: tabular-nums; color: var(--time-ink); }
+.rank-1 .tv-time { font-size: 2.9rem; }
+
+/* clue marks: used ones are lit, in a shape that belongs to the room */
+.tv-clues { display: flex; gap: 0.35rem; }
+.tv-dot { width: 0.75rem; height: 0.75rem; border: 0.13rem solid var(--dot-off); border-radius: 50%; }
+.tv-dot.is-used { border-color: var(--dot-on); background: var(--dot-on); box-shadow: 0 0 0.6rem var(--dot-on); }
+.tone-museum .tv-dot { border-radius: 0.08rem; transform: rotate(45deg) scale(0.9); }
+.tone-lab .tv-dot { border: 0; border-radius: 0; background: var(--dot-off); clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%); }
+.tone-lab .tv-dot.is-used { background: var(--dot-on); }
+
+/* medals hang from their ribbon and swing */
 .tv-badge { display: grid; place-items: center; }
-.tv-rank {
-  display: grid;
-  place-items: center;
-  width: 2.3rem;
-  height: 2.3rem;
-  border: 0.13rem solid var(--line-strong);
-  border-radius: 50%;
-  color: var(--ink-2);
-  font: 800 1.25rem/1 var(--font-display);
-}
-.tv-medal { width: 3.35rem; height: auto; overflow: visible; }
-.tv-medal .strap-a { fill: var(--tone); }
-.tv-medal .strap-b { fill: color-mix(in srgb, var(--tone) 55%, #000); }
+.tv-rank { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border: 0.13rem solid var(--muted); border-radius: 50%; color: var(--muted); font: 800 1.2rem/1 var(--meta-font); }
+.tv-medal { width: 3.4rem; height: auto; overflow: visible; transform-origin: 50% 0; filter: drop-shadow(0 0.25rem 0.3rem #0008); }
+.rank-1 .tv-medal { width: 4.2rem; }
+.tv-medal .strap-a { fill: var(--accent); }
+.tv-medal .strap-b { fill: color-mix(in srgb, var(--accent) 50%, #000); }
 .tv-medal .disc { stroke-width: 2; }
 .tv-medal .disc-ring { fill: none; stroke-width: 1.2; stroke-opacity: 0.7; }
-.tv-medal .disc-num { font: 800 16px/1 var(--font-display); } /* in the medal's own units, so it scales with it */
-.medal-1 .disc { fill: #f2c94c; stroke: #9d7116; }
-.medal-1 .disc-ring { stroke: #fff1b8; }
-.medal-1 .disc-num { fill: #4f3504; }
-.medal-2 .disc { fill: #d6dadf; stroke: #7c848d; }
-.medal-2 .disc-ring { stroke: #ffffff; }
-.medal-2 .disc-num { fill: #2b3036; }
-.medal-3 .disc { fill: #d18a4e; stroke: #7a4720; }
-.medal-3 .disc-ring { stroke: #ffd2a8; }
-.medal-3 .disc-num { fill: #3a1d07; }
+.tv-medal .disc-num { font: 800 16px/1 "Big Shoulders Display", sans-serif; }
+.medal-1 .disc { fill: #f2c94c; stroke: #9d7116; } .medal-1 .disc-ring { stroke: #fff1b8; } .medal-1 .disc-num { fill: #4f3504; }
+.medal-2 .disc { fill: #d6dadf; stroke: #7c848d; } .medal-2 .disc-ring { stroke: #fff; } .medal-2 .disc-num { fill: #2b3036; }
+.medal-3 .disc { fill: #d18a4e; stroke: #7a4720; } .medal-3 .disc-ring { stroke: #ffd2a8; } .medal-3 .disc-num { fill: #3a1d07; }
 
-/* shared rooms make long names ("James & Thetaxers & Ana"), so names get two lines before they're cut */
-.tv-team {
-  display: -webkit-box;
-  overflow: hidden;
-  font: 700 1.6rem/1.2 var(--font-body); /* enough line height that letters like g and y never get clipped */
-  overflow-wrap: anywhere;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.tv-result { display: grid; justify-items: end; gap: 0.35rem; }
-.tv-time { font: 700 2.3rem/1 var(--font-body); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; color: var(--ink); }
-.rank-1 .tv-time { color: var(--tone); }
-.tv-clues { display: flex; gap: 0.3rem; }
-.tv-dot { width: 0.7rem; height: 0.7rem; border: 0.13rem solid var(--ink-3); border-radius: 50%; }
-.tv-dot.is-used { border-color: var(--tone); background: var(--tone); }
-
-.tv-row.is-empty { background: transparent; box-shadow: inset 0 0 0 0.0625rem var(--line-strong); }
-.tv-row.is-empty .tv-badge { opacity: 0.35; }
-.tv-row.is-empty .tv-team { color: var(--ink-3); font: 400 1.1rem/1.2 var(--font-story); }
-
-/* a team that just made the board glows in the room's light for a few seconds */
-@media (prefers-reduced-motion: no-preference) {
-  .tv-row.is-new { animation: tv-new 7s ease-out; }
-}
-@keyframes tv-new {
-  0%, 25% { box-shadow: 0 0 0 0.2rem var(--tone), 0 0 3rem color-mix(in srgb, var(--tone) 55%, transparent); }
-  100% { box-shadow: 0 0 0 0 transparent; }
-}
+.tv-row.is-empty { background: transparent; box-shadow: none; border: 0.0625rem dashed var(--muted); color: var(--muted); transform: none; }
+.tv-row.is-empty .tv-badge { opacity: 0.4; }
+.tv-row.is-empty .tv-team { font: 400 1.1rem/1.2 var(--meta-font); }
 
 /* ------------------------------------------------------------- in the room now */
+.tv-live { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0.5rem 1rem; padding: 0.9rem 0 0; border-top: var(--rule); }
+.tv-live-who { display: grid; gap: 0.2rem; min-width: 0; }
+.tv-live-kick { font: 400 0.95rem/1.2 var(--meta-font); color: var(--accent); }
+.tv-live-team { font: 600 1.25rem/1.2 "Inter", sans-serif; overflow-wrap: anywhere; }
+.tv-live-left { font: var(--time-font); font-size: 2.4rem; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink); }
+.tv-bar { grid-column: 1 / -1; height: 0.5rem; border-radius: 0.25rem; background: #ffffff1f; overflow: hidden; }
+.tv-bar i { display: block; height: 100%; width: 100%; background: var(--accent); box-shadow: 0 0 0.8rem var(--accent); transition: width 0.5s linear; }
+.tv-live.is-paused .tv-live-left, .tv-live.is-paused .tv-live-kick { color: #ffb43a; }
+.tv-live.is-paused .tv-bar i { background: #ffb43a; box-shadow: none; }
+.tv-live.is-idle .tv-live-kick { color: var(--muted); }
+.tv-live.is-low .tv-live-left { color: #ff5a4a; }
+.tv-live.is-low .tv-bar i { background: #ff3b2a; box-shadow: 0 0 0.9rem #ff3b2a; }
 
-.tv-live { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; padding-top: 0.9rem; border-top: 0.0625rem solid var(--line); }
-.tv-live-who { display: grid; gap: 0.25rem; min-width: 0; }
-.tv-live .kicker { font-size: 0.85rem; color: var(--tone); }
-.tv-live-team { font: 600 1.25rem/1.2 var(--font-body); overflow-wrap: anywhere; }
-.tv-live-left { flex: none; font: 700 2.2rem/1 var(--font-body); font-variant-numeric: tabular-nums; }
-.tv-live.is-paused .tv-live-left { color: var(--warn); }
-.tv-live.is-idle .kicker { color: var(--ink-3); }
+.tv-status { position: fixed; right: 1rem; bottom: 1rem; padding: 0.5rem 0.9rem; border-radius: 0.5rem; background: #5a1d17; color: #ffb3a8; font: 600 0.95rem/1.3 "Inter", sans-serif; }
 
-.tv-status {
-  position: fixed;
-  right: 1rem;
-  bottom: 1rem;
-  padding: 0.5rem 0.9rem;
-  border-radius: 0.65rem;
-  background: var(--bad-soft);
-  color: var(--bad);
-  font: 600 0.95rem/1.3 var(--font-body);
+/* =========================================================== room 1: Lihim ni Lola */
+.tone-house {
+  --accent: #ecd09a; --ink: #eadcc0; --muted: #a58b63; --radius: 0.35rem;
+  --panel: radial-gradient(90% 55% at 50% 0%, #5a3f28, #2b1c11 60%, #170f09);
+  --frame: 0.3rem double #8a6b45; --rule: 0.15rem solid #8a6b4588;
+  --name-font: 400 1em "IM Fell English SC", Georgia, serif; --name-glow: 0 0 1.2rem rgb(255 170 80 / 0.55);
+  --meta-font: "Special Elite", monospace; --team-font: 400 1em "Special Elite", monospace; --time-font: 400 1em "Special Elite", monospace;
+  --row: linear-gradient(180deg, #dfcda4, #c7b184); --row-1: linear-gradient(180deg, #f0e2bc, #d9c493);
+  --row-ink: #2a1b10; --time-ink: #7a1f14; --row-border: 0; --row-radius: 0.15rem;
+  --row-shadow: 0 0.25rem 0.6rem #000a, inset 0 0 1.2rem #6b4a2255;
+  --dot-off: #8a7656; --dot-on: #8a1c12;
+}
+/* candle glow that wavers */
+.tone-house::before { inset: -10% -10% 40% -10%; background: radial-gradient(50% 60% at 50% 20%, rgb(255 160 70 / 0.28), transparent); }
+.tone-house .tv-list > li:nth-child(odd) { transform: rotate(-0.35deg); }
+.tone-house .tv-list > li:nth-child(even) { transform: rotate(0.3deg); }
+.tone-house .tv-row.rank-1::before { content: ""; position: absolute; top: -0.55rem; left: 50%; width: 5rem; height: 1.2rem; transform: translateX(-50%) rotate(-3deg); background: #e8dca680; box-shadow: 0 0.05rem 0.2rem #0005; }
+.tone-house .tv-row { position: relative; }
+.tone-house .tv-cols span:nth-child(2)::after { content: " (faces scratched out)"; opacity: 0.5; }
+.tone-house .tv-live-team { color: #eadcc0; }
+
+/* ======================================================= room 2: Night at the Museum */
+.tone-museum {
+  --accent: #e8c36a; --ink: #f1e6c8; --muted: #9c8a5a; --radius: 0.2rem;
+  --panel: linear-gradient(180deg, #17262a, #0b1214 70%);
+  --frame: 0.15rem solid #b8923f; --rule: 0.15rem solid #b8923f99;
+  --name-font: 900 1em "Cinzel", Georgia, serif; --name-glow: 0 0 1rem rgb(232 195 106 / 0.35);
+  --meta-font: "Cinzel", serif; --team-font: 700 1em "Cinzel", Georgia, serif; --time-font: 900 1em "Cinzel", Georgia, serif;
+  --row: linear-gradient(90deg, #2c2619, #191610); --row-1: linear-gradient(90deg, #4a3b18, #221c10);
+  --row-ink: #f1e6c8; --time-ink: #e8c36a; --row-border: 0; --row-radius: 0.1rem;
+  --row-shadow: inset 0.35rem 0 0 #b8923f, inset 0 0 0 0.0625rem #b8923f55;
+  --dot-off: #6b5d3a; --dot-on: #ff4a3a;
+}
+.tone-museum .tv-room-name { font-size: 2.2rem; letter-spacing: 0.04em; }
+/* carved border band along the top, and the red emergency lamp that pulses over the whole wing */
+.tone-museum::before { inset: 0 0 auto 0; height: 0.9rem; background: repeating-linear-gradient(90deg, #b8923f 0 0.7rem, transparent 0.7rem 1rem), linear-gradient(#b8923f, #b8923f) bottom / 100% 0.12rem no-repeat; opacity: 0.8; }
+.tone-museum::after { inset: 0; background: radial-gradient(120% 80% at 50% 120%, rgb(255 30 20 / 0.5), transparent 65%); opacity: 0; }
+.tone-museum .tv-row.rank-1 { box-shadow: inset 0.35rem 0 0 #e8c36a, inset 0 0 0 0.125rem #e8c36a, 0 0 2rem rgb(232 195 106 / 0.25); }
+
+/* ===================================== room 3: Resident Evil (survival-horror) */
+.tone-lab {
+  --accent: #d8d2c4; --ink: #e8e0d0; --muted: #7a746b; --radius: 0.15rem;
+  --panel: radial-gradient(120% 60% at 50% 115%, rgb(150 10 16 / 0.45), transparent 70%), repeating-linear-gradient(0deg, transparent 0 0.2rem, #0000003a 0.2rem 0.26rem), linear-gradient(180deg, #171212, #080505);
+  --frame: 0.15rem solid #4a1417; --rule: 0.15rem solid #8f0f14;
+  --name-font: 400 1em "Allerta Stencil", Impact, sans-serif; --name-glow: 0 0 1rem rgb(190 20 28 / 0.55);
+  --meta-font: "Share Tech Mono", monospace; --team-font: 400 1em "Share Tech Mono", monospace; --time-font: 400 1em "Share Tech Mono", monospace;
+  --row: linear-gradient(180deg, #1d1818, #121010); --row-1: linear-gradient(90deg, #4a0b0f, #1a1212 75%);
+  --row-ink: #e8e0d0; --time-ink: #f1ebdd; --row-border: 0.0625rem solid #3d3835; --row-radius: 0;
+  --row-shadow: inset 0 0 1rem #000c;
+  --dot-off: #3d3835; --dot-on: #d1181f;
+}
+.tone-lab .tv-room-name { font-size: 2.5rem; letter-spacing: 0.05em; color: #e8e0d0; }
+/* blood splatter and drips along the top edge (drawn as one SVG by blood() in leaderboard.js) */
+.tone-lab::before { display: none; }
+.tv-blood { position: absolute; inset: 0 0 auto 0; overflow: hidden; pointer-events: none; z-index: 2; filter: drop-shadow(0 0.2rem 0.5rem rgb(120 5 10 / 0.7)); }
+.tv-blood svg { display: block; width: 100%; height: auto; }
+.tv-blood .bd { transform-box: fill-box; transform-origin: 50% 0; transform: scaleY(0.75); }
+.tone-lab .tv-room-head { margin-top: 0.6rem; }
+.tone-lab .tv-row { clip-path: polygon(0.6rem 0, 100% 0, 100% calc(100% - 0.6rem), calc(100% - 0.6rem) 100%, 0 100%, 0 0.6rem); }
+.tone-lab .tv-row.rank-1 { border-color: #b01218; }
+.tone-lab .tv-team { text-transform: uppercase; letter-spacing: 0.04em; }
+.tone-lab .tv-cols span:nth-child(2)::after { content: " (survivors)"; opacity: 0.6; }
+.tone-lab .tv-live-kick { color: #d1181f; }
+/* the health monitor: more clues used, worse condition */
+.tv-cond { margin-right: 0.5rem; font: 400 0.95rem/1 "Share Tech Mono", monospace; letter-spacing: 0.08em; }
+.tv-cond.c0 { color: #46d36b; } .tv-cond.c1 { color: #e6c229; } .tv-cond.c2 { color: #ee8a1f; } .tv-cond.c3 { color: #ff2a2a; }
+.tv-clues { align-items: center; }
+
+/* ----------------------------------------------------------------- motion */
+@media (prefers-reduced-motion: no-preference) {
+  .tone-house::before { animation: candle 3.4s steps(1) infinite; }
+  @keyframes candle { 0%{opacity:.9} 12%{opacity:.6} 25%{opacity:1} 41%{opacity:.7} 58%{opacity:.95} 73%{opacity:.65} 88%{opacity:1} }
+  .tone-museum::after { animation: alarm 2.4s ease-in-out infinite; }
+  @keyframes alarm { 0%, 55%, 100% { opacity: 0; } 20% { opacity: 0.45; } }
+  .tone-lab .tv-room-name { animation: lab-flicker 7s steps(1) infinite; }
+  @keyframes lab-flicker { 0%, 93%, 96%, 100% { opacity: 1; } 94% { opacity: 0.3; } 95% { opacity: 0.8; } }
+  .tv-blood .bd.is-moving { animation: drip var(--dur) cubic-bezier(0.4, 0, 0.8, 0.55) var(--delay) infinite; }
+  @keyframes drip {
+    0% { transform: scaleY(0.2); opacity: 1; }
+    80% { transform: scaleY(1); opacity: 1; }
+    96% { transform: scaleY(1); opacity: 1; }
+    100% { transform: scaleY(1); opacity: 0; }
+  }
+  .tone-lab .tv-row.rank-1 { animation: warn 2.4s ease-in-out infinite; }
+  @keyframes warn { 50% { border-color: #4a0b0f; } }
+  .tv-row.rank-1 .tv-medal { animation: swing 3.4s ease-in-out infinite; }
+  .tv-row.rank-2 .tv-medal { animation: swing 3.9s ease-in-out -1s infinite; }
+  .tv-row.rank-3 .tv-medal { animation: swing 4.3s ease-in-out -2s infinite; }
+  @keyframes swing { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+  .tv-live.is-low .tv-live-left { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.45; } }
+  .tv-row.is-new { animation: tv-new 8s ease-out; }
+  @keyframes tv-new {
+    0%, 25% { outline: 0.25rem solid var(--accent); outline-offset: 0.1rem; box-shadow: 0 0 3.5rem var(--accent); }
+    100% { outline: 0 solid transparent; }
+  }
 }
 
 /* -------------------------------------------- upright screens and phones */
-
-/* Narrower than square: the three rooms stack and the page scrolls, with text at a readable size. */
 @media (max-aspect-ratio: 1/1) {
   html.tv-html { font-size: max(14px, 100vw / 54); }
   body.tv { height: auto; min-height: 100dvh; overflow: auto; padding: 1.25rem 1rem 2rem; }
   .tv-head { grid-template-columns: 1fr auto; gap: 0.5rem 1rem; }
   .tv-kicker { grid-column: 1 / -1; justify-self: center; font-size: 0.95rem; }
-  .tv-title { grid-column: 1; justify-self: start; font-size: 3.2rem; text-align: left; }
+  .tv-title { grid-column: 1; justify-self: start; font-size: 3rem; }
   .tv-rooms { grid-template-columns: minmax(0, 1fr); }
   .tv-room-head { min-height: 0; }
-  .tv-room-name { font-size: 2rem; }
   .tv-list { grid-template-rows: none; grid-auto-rows: minmax(4.4rem, auto); }
-  .tv-team { font-size: 1.25rem; }
-  .tv-time { font-size: 1.8rem; }
+  .tv-team { font-size: 1.25rem; } .rank-1 .tv-team { font-size: 1.5rem; }
+  .tv-time { font-size: 1.8rem; } .rank-1 .tv-time { font-size: 2.1rem; }
 }
