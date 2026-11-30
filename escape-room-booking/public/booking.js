@@ -2,7 +2,7 @@
 /* Public booking page: ticket type → room + time grid → two-step form. */
 
 const SAVED_KEY = 'escape-room:booking';
-const S = { ev: null, type: 'group', size: { group: 1, private: 1 }, pick: null, step: 1, submitting: false };
+const S = { ev: null, type: 'group', size: { group: 1, private: 1 }, pick: null, step: 1, submitting: false, activeDate: null };
 const bookDialog = $('#bookDialog');
 const findDialog = $('#findDialog');
 let receipt;
@@ -70,7 +70,9 @@ function render() {
   $('#bookedCount').textContent = String(S.ev.playersBooked);
   $('#bookedLabel').textContent = S.ev.playersBooked === 1 ? 'player booked' : 'players booked';
   $('#bookedMeter').style.width = `${Math.min(100, (S.ev.playersBooked / Math.max(1, S.ev.totalSpots)) * 100)}%`;
-  $('#spotsSummary').textContent = `${S.ev.totalSpots - S.ev.playersBooked} of ${S.ev.totalSpots} spots open · ${S.ev.slots.length} times × ${S.ev.rooms.length} rooms`;
+  const dates = [...new Set(S.ev.slots.map((slot) => slot.date))];
+  const dailyTimes = dates.length ? S.ev.slots.filter((slot) => slot.date === dates[0]).length : 0;
+  $('#spotsSummary').textContent = `${S.ev.totalSpots - S.ev.playersBooked} of ${S.ev.totalSpots} spots open · ${dailyTimes} times per day × ${S.ev.rooms.length} rooms × ${dates.length} days`;
 
   for (const id of ['#venue', '#venue2']) $(id).textContent = s.venue;
   for (const id of ['#venueAddress', '#venueAddress2']) { $(id).textContent = s.venueAddress; $(id).hidden = !s.venueAddress; }
@@ -188,14 +190,18 @@ function cellState(sr) {
 function renderGrid() {
   const grid = $('#sched');
   const rooms = S.ev.rooms;
+  const dates = [...new Set(S.ev.slots.map((slot) => slot.date))];
+  if (!dates.includes(S.activeDate)) S.activeDate = dates[0] ?? null;
+  const dateIndex = dates.indexOf(S.activeDate);
+  $('#dateStepCount').textContent = dates.length ? String(dateIndex + 1) : '–';
+  $('#dateStepLabel').textContent = S.activeDate ? dateLong(S.activeDate) : 'Date to be announced';
+  $('#prevDate').disabled = dateIndex <= 0;
+  $('#nextDate').disabled = dateIndex < 0 || dateIndex >= dates.length - 1;
+  const daySlots = S.ev.slots.filter((slot) => slot.date === S.activeDate);
   const head = [h('div', { class: 'sched-corner', role: 'columnheader' }, h('span', { class: 'sr-only', text: 'Time' }))];
   const tone = (r, i) => `tone-${roomStory(r, i).tone}${S.focus === r.id ? ' is-focus' : ''}`;
   rooms.forEach((r, i) => head.push(h('div', { class: `sched-room ${tone(r, i)}`, role: 'columnheader' }, h('span', { text: r.name }), locks(r.difficulty))));
-  const rows = S.ev.slots.flatMap((slot, index) => [
-    index === 0 || S.ev.slots[index - 1].date !== slot.date
-      ? h('div', { class: 'sched-row sched-day-label', role: 'row' }, h('div', { class: 'sched-time', role: 'rowheader', text: slot.date ? dateLong(slot.date) : 'Date to be announced' }), rooms.map(() => h('div', { class: 'sched-day-fill' })))
-      : null,
-    h('div', { class: 'sched-row', role: 'row' },
+  const rows = daySlots.map((slot) => h('div', { class: 'sched-row', role: 'row' },
     h('div', { class: 'sched-time', role: 'rowheader' }, h('strong', { text: timeLabel(slot.start) }), h('small', { text: `to ${timeLabel(slot.end)}` })),
     rooms.map((r, i) => {
       const st = cellState(slot.rooms[r.id]);
@@ -209,7 +215,7 @@ function renderGrid() {
         'aria-label': `${r.name}, ${slotRange(slot.start, slot.end)}: ${st.text}${st.why ? `. ${st.why}` : ''}`,
         onclick: () => onCell(slot.id, r.id, st),
       }, h('span', { text: st.text }));
-    }))].filter(Boolean));
+    })));
   grid.replaceChildren(h('div', { class: 'sched-row sched-head', role: 'row' }, head), ...rows);
 }
 
@@ -235,6 +241,8 @@ function renderSaved() {
 /* ------------------------------------------------------------------ bind */
 
 function bind() {
+  $('#prevDate').addEventListener('click', () => stepDate(-1));
+  $('#nextDate').addEventListener('click', () => stepDate(1));
   for (const card of $$('.ticket-type')) {
     $('.tt-main', card).addEventListener('click', () => {
       S.type = card.dataset.type;
@@ -277,6 +285,15 @@ function bind() {
     $('#copyCode').textContent = ok ? 'Copied' : 'Select and copy';
   });
   $('#findForm').addEventListener('submit', onFind);
+}
+
+function stepDate(amount) {
+  const dates = [...new Set(S.ev.slots.map((slot) => slot.date))];
+  const next = dates.indexOf(S.activeDate) + amount;
+  if (next < 0 || next >= dates.length) return;
+  S.activeDate = dates[next];
+  S.pick = null;
+  renderGrid();
 }
 
 /* ------------------------------------------------------------ the form */

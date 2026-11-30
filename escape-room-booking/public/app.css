@@ -53,6 +53,11 @@ dialog.sheet { overflow: hidden; } /* the form body scrolls, not the dialog */
 .reg-card { overflow: clip; } /* clip, not hidden, so the grid's room header can stick while scrolling */
 .picker { display: flex; flex-direction: column; gap: 10px; }
 .picker-head { display: flex; flex-direction: column; gap: 2px; }
+.date-picker { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.date-step { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: 700 20px/1 var(--font-body); cursor: pointer; }
+.date-step:disabled { opacity: .4; cursor: not-allowed; }
+.date-step-count { min-width: 20px; text-align: center; font: 700 16px/1 var(--font-mono); }
+.date-step-label { min-width: 0; margin-left: 4px; color: var(--ink-2); font-size: 14px; font-weight: 600; }
 .sched { display: flex; flex-direction: column; gap: 4px; }
 .sched-row { display: grid; grid-template-columns: minmax(60px, 76px) repeat(3, minmax(0, 1fr)); gap: 4px; align-items: stretch; }
 .sched-head { position: sticky; top: calc(56px + env(safe-area-inset-top, 0px)); z-index: 2; padding: 6px 0; background: var(--surface); }
