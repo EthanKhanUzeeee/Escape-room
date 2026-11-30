@@ -142,6 +142,7 @@ const DEFAULT_SETTINGS = {
     '- Never force a lock or move heavy furniture. Every puzzle can be solved without strength.',
   ].join('\n'),
   eventDate: '',
+  eventEndDate: '',
   timezone: detectTimezone(),
   currency: '₱',
   pricePerPlayer: 150,
@@ -169,6 +170,7 @@ function readLocal() {
 
 function normalizeDb(raw) {
   const settings = { ...DEFAULT_SETTINGS, ...(raw.settings || {}) };
+  if (!settings.eventEndDate) settings.eventEndDate = settings.eventDate || '';
   // Data first saved on a UTC server took UTC as its time zone; slot times are local, so switch it back.
   if (isUtcZone(settings.timezone)) {
     if (raw.settings) console.log(`Time zone was "${settings.timezone}" (the server's clock); changed it to ${DEFAULT_TIMEZONE}.`);
@@ -193,6 +195,10 @@ function normalizeDb(raw) {
   }
   const bookings = Array.isArray(raw.bookings) ? raw.bookings : [];
   const walkins = Array.isArray(raw.walkins) ? raw.walkins : [];
+  // Preserve existing single-day bookings when slot identifiers gain their event date.
+  for (const b of bookings) if (b.slotId && /^\d{4}$/.test(b.slotId) && settings.eventDate) b.slotId = `${settings.eventDate}-${b.slotId}`;
+  for (const w of (Array.isArray(raw.walkins) ? raw.walkins : [])) if (w.placed && /^\d{4}$/.test(w.placed.slotId || '') && settings.eventDate) w.placed.slotId = `${settings.eventDate}-${w.placed.slotId}`;
+  for (const g of (Array.isArray(raw.games) ? raw.games : [])) if (g.slotId && /^\d{4}$/.test(g.slotId) && settings.eventDate) g.slotId = `${settings.eventDate}-${g.slotId}`;
   // The event day now ends at 6 PM, so the last game starts at 5:00 PM instead of 7:00 PM. Switch saved data once,
   // only if it still has the old default last start, and only when no one holds a spot in the 6 PM or 7 PM games.
   if (!settings.scheduleEndsAt6) {
@@ -521,19 +527,34 @@ function nowInTz() {
   return { date: `${get('year')}-${get('month')}-${get('day')}`, minutes: Number(get('hour')) * 60 + Number(get('minute')) };
 }
 
+function addDays(iso, days) {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function eventDates() {
+  const start = db.settings.eventDate;
+  const end = db.settings.eventEndDate || start;
+  if (!start) return [''];
+  const dates = [];
+  for (let date = start; date <= end && dates.length < 31; date = addDays(date, 1)) dates.push(date);
+  return dates;
+}
+
 function allSlots(schedule = db.settings.schedule) {
   const out = [];
-  for (let t = toMin(schedule.firstStart); t <= toMin(schedule.lastStart); t += schedule.every) {
-    out.push({ id: fromMin(t).replace(':', ''), start: fromMin(t), end: fromMin(t + schedule.length), startMin: t, endMin: t + schedule.length });
+  for (const date of eventDates()) for (let t = toMin(schedule.firstStart); t <= toMin(schedule.lastStart); t += schedule.every) {
+    out.push({ id: `${date}-${fromMin(t).replace(':', '')}`, date, start: fromMin(t), end: fromMin(t + schedule.length), startMin: t, endMin: t + schedule.length });
   }
   return out;
 }
 const slotById = (id) => allSlots().find((s) => s.id === id);
 const roomById = (id) => db.rooms.find((r) => r.id === id);
 
-function eventDayState() {
+function eventDayState(forDate = db.settings.eventDate) {
   const n = nowInTz();
-  const date = db.settings.eventDate;
+  const date = forDate;
   if (!date) return { ...n, phase: 'undated' };
   if (n.date < date) return { ...n, phase: 'before' };
   if (n.date > date) return { ...n, phase: 'after' };
@@ -545,12 +566,12 @@ function eventDayState() {
 /** Check-in has closed and missing players' spots are open to standby. */
 function isReleased(slot, roomId) {
   if (db.releases[`${slot.id}:${roomId}`]) return true;
-  const st = eventDayState();
+  const st = eventDayState(slot.date);
   return st.phase === 'after' || (st.phase === 'day' && st.minutes >= slot.startMin);
 }
 
 function isClosedOnline(slot) {
-  const st = eventDayState();
+  const st = eventDayState(slot.date);
   return st.phase === 'after' || (st.phase === 'day' && st.minutes >= slot.startMin);
 }
 
@@ -667,7 +688,7 @@ function bookingRows(b) {
     ['Booking code', b.code],
     ['Team', bookingLabel(b)],
     ['Room', room ? room.name : 'Room removed'],
-    ['Date', dateLabel(db.settings.eventDate)],
+    ['Date', dateLabel(slot ? slot.date : db.settings.eventDate)],
     ['Time', slot ? rangeLabel(slot.start, slot.end) : 'To be confirmed'],
     ['Players', `${b.players.length} (${b.players.map((p) => p.name).join(', ')})`],
     ['Booking type', TYPE_LABEL[b.type]],
@@ -843,7 +864,7 @@ function renderTicket(b) {
 <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border:2px dashed #8a5d10;border-radius:14px;background:#f5e9d0"><tr><td align="center" style="padding:20px">
 <div style="font:700 13px/1.4 Consolas,monospace;letter-spacing:2px;color:#8a5d10;text-transform:uppercase">${esc(room ? room.name : '')}</div>
 <div style="font:800 20px/1.3 Segoe UI,Arial,sans-serif;margin:4px 0">${esc(bookingLabel(b))}</div>
-<div style="font-size:14px;color:#465755">${esc(dateLabel(db.settings.eventDate))}<br>${esc(slot ? rangeLabel(slot.start, slot.end) : '')} · arrive by ${esc(arrive)}</div>
+<div style="font-size:14px;color:#465755">${esc(dateLabel(slot ? slot.date : db.settings.eventDate))}<br>${esc(slot ? rangeLabel(slot.start, slot.end) : '')} · arrive by ${esc(arrive)}</div>
 <img src="cid:qrticket" width="200" height="200" alt="QR ticket ${esc(b.code)}" style="display:block;margin:16px auto 8px;background:#ffffff;border-radius:8px">
 <div style="font:700 18px/1 Consolas,monospace;letter-spacing:3px">${esc(b.code)}</div>
 </td></tr></table>
@@ -894,7 +915,7 @@ const emailWalkinAlert = (w, slot, room) => sendEmail('walkin-alert', w.email, {
 
 /* -------------------------------------------------------------- sheet sync */
 
-const SHEET_HEADER = ['Time', 'Room', 'Team', 'Player', 'Leader', 'Booking type', 'Booking code', 'Leader phone', 'Leader email', 'Payment', 'Checked in', 'Amount', 'Reference no.', 'Receipt'];
+const SHEET_HEADER = ['Date', 'Time', 'Room', 'Team', 'Player', 'Leader', 'Booking type', 'Booking code', 'Leader phone', 'Leader email', 'Payment', 'Checked in', 'Amount', 'Reference no.', 'Receipt'];
 
 function sheetCell(v) {
   const s = v == null ? '' : String(v);
@@ -912,7 +933,7 @@ function sheetRows() {
     b.players.forEach((p, i) => {
       rows.push({
         k: [slotOrder[b.slotId] ?? 99, roomOrder[b.roomId] ?? 9, b.payment === 'rejected' ? 1 : 0, bookingLabel(b).toLowerCase(), b.createdAt, i],
-        cells: [slot ? timeLabel(slot.start) : '', room ? room.name : '', bookingLabel(b), p.name, i === 0 ? 'Yes' : '', TYPE_LABEL[b.type], b.code, b.phone, b.email,
+        cells: [slot ? dateLabel(slot.date) : '', slot ? timeLabel(slot.start) : '', room ? room.name : '', bookingLabel(b), p.name, i === 0 ? 'Yes' : '', TYPE_LABEL[b.type], b.code, b.phone, b.email,
           { pending: 'To review', approved: 'Paid', rejected: 'Rejected' }[b.payment], p.inAt ? new Date(p.inAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: db.settings.timezone }) : '',
           i === 0 ? b.amount : '', i === 0 ? b.referenceNo : '', i === 0 ? `${baseUrl()}/staff/receipt/${b.id}` : ''],
       });
@@ -923,7 +944,7 @@ function sheetRows() {
     const room = roomById(w.placed.roomId);
     rows.push({
       k: [slotOrder[w.placed.slotId] ?? 99, roomOrder[w.placed.roomId] ?? 9, 0, 'zz walk-in', w.createdAt, 0],
-      cells: [slot ? timeLabel(slot.start) : '', room ? room.name : '', 'Walk-in (standby)', w.size > 1 ? `${w.name} +${w.size - 1}` : w.name, 'Yes', 'Walk-in', '', w.phone, w.email, `Paid at venue (${w.method})`, 'Yes', w.amountPaid, w.referenceNo || '', ''],
+      cells: [slot ? dateLabel(slot.date) : '', slot ? timeLabel(slot.start) : '', room ? room.name : '', 'Walk-in (standby)', w.size > 1 ? `${w.name} +${w.size - 1}` : w.name, 'Yes', 'Walk-in', '', w.phone, w.email, `Paid at venue (${w.method})`, 'Yes', w.amountPaid, w.referenceNo || '', ''],
     });
   }
   rows.sort((a, b) => {
@@ -1020,7 +1041,7 @@ function publicEvent() {
   return {
     settings: {
       eventName: s.eventName, tagline: s.tagline, hostName: s.hostName, contactInfo: s.contactInfo, venue: s.venue, venueAddress: s.venueAddress,
-      mapUrl: s.mapUrl, description: s.description, eventDate: s.eventDate, currency: s.currency, pricePerPlayer: s.pricePerPlayer,
+      mapUrl: s.mapUrl, description: s.description, eventDate: s.eventDate, eventEndDate: s.eventEndDate || s.eventDate, currency: s.currency, pricePerPlayer: s.pricePerPlayer,
       paymentInstructions: s.paymentInstructions, registrationOpen: s.registrationOpen, roomCapacity: s.roomCapacity, arriveBefore: s.arriveBefore,
       poster: mediaUrl(s.poster),
     },
@@ -1053,7 +1074,7 @@ function ticketView(b) {
     spotsOpen: st ? st.onlineFree : 0,
     myContact: b.contact,
     event: {
-      eventName: db.settings.eventName, hostName: db.settings.hostName, eventDate: db.settings.eventDate, venue: db.settings.venue,
+      eventName: db.settings.eventName, hostName: db.settings.hostName, eventDate: slot ? slot.date : db.settings.eventDate, venue: db.settings.venue,
       venueAddress: db.settings.venueAddress, mapUrl: db.settings.mapUrl, currency: db.settings.currency, arriveBefore: db.settings.arriveBefore,
       paymentInstructions: db.settings.paymentInstructions, contactInfo: db.settings.contactInfo,
     },
@@ -1278,10 +1299,11 @@ function staffBooking(b) {
 function staffData() {
   const s = db.settings;
   const slots = allSlots();
-  const day = eventDayState();
+  const n = nowInTz();
+  const day = eventDayState(n.date);
   let currentSlotId = null;
   if (day.phase === 'day') {
-    for (const slot of slots) if (day.minutes >= slot.startMin - s.arriveBefore) currentSlotId = slot.id;
+    for (const slot of slots.filter((x) => x.date === n.date)) if (day.minutes >= slot.startMin - s.arriveBefore) currentSlotId = slot.id;
   }
   const { pass, ...mail } = s.mail;
   return {
@@ -1526,6 +1548,9 @@ async function updateSettings(req, res) {
   s.description = text(b.description, 5000, { label: 'About the event', multiline: true });
   s.eventDate = text(b.eventDate, 10, { label: 'Event date' });
   if (s.eventDate && !DATE_RE.test(s.eventDate)) throw httpError(400, 'Pick a valid event date.');
+  s.eventEndDate = text(b.eventEndDate || s.eventDate, 10, { label: 'Last event date' });
+  if (s.eventEndDate && !DATE_RE.test(s.eventEndDate)) throw httpError(400, 'Pick a valid last event date.');
+  if (s.eventDate && s.eventEndDate && s.eventEndDate < s.eventDate) throw httpError(400, 'The last event date must be on or after the first event date.');
   s.timezone = text(b.timezone, 60, { required: true, label: 'Time zone' });
   try { new Intl.DateTimeFormat('en-US', { timeZone: s.timezone }); } catch { throw httpError(400, 'That time zone isn’t recognized. Use a name like Asia/Manila.'); }
   if (isUtcZone(s.timezone)) throw httpError(400, 'Use the time zone where the event happens, like Asia/Manila. UTC is the server’s clock, so slots would open and close at the wrong time.');
@@ -1830,7 +1855,7 @@ function gameView(g, rank, now = Date.now()) {
 function currentSlotId(day = eventDayState()) {
   if (day.phase !== 'day') return null;
   let id = null;
-  for (const slot of allSlots()) if (day.minutes >= slot.startMin - db.settings.arriveBefore) id = slot.id;
+  for (const slot of allSlots().filter((s) => s.date === day.date)) if (day.minutes >= slot.startMin - db.settings.arriveBefore) id = slot.id;
   return id;
 }
 
@@ -1845,7 +1870,7 @@ function gmSlots() {
 function gamesData() {
   settleGames();
   const now = Date.now();
-  const day = eventDayState();
+  const day = eventDayState(nowInTz().date);
   const slots = gmSlots();
   const cur = currentSlotId(day);
   const ranks = new Map();

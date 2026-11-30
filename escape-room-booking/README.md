@@ -1,12 +1,12 @@
 # Escape Room Booking
 
-Booking, matchmaking and QR check-in for a one-day escape room event with three rooms, plus a staff dashboard, a phone scanner for the door, a game timer for each room's game master and a leaderboard for the TV.
+Booking, matchmaking and QR check-in for an escape room event with three rooms, plus a staff dashboard, a phone scanner for the door, a game timer for each room's game master and a leaderboard for the TV.
 
 ## What's in it
 
 **Booking page** (`/`)
 - Three ways to join: **Full Team** (6 players), **Small Group or Solo** (1–5, matched with other players in the same room), or **Private Room** (2–5 players who pay for all 6 spots).
-- A grid of times (9:00–9:45 AM to 5:00–5:45 PM, so the day ends by 6 PM) by rooms (Lihim ni Lola, Night at the Museum, Containment Breach). Difficulty shows as padlocks. Rooms that can't fit the group are greyed out.
+- A date-by-date grid of times (9:00–9:45 AM to 5:00–5:45 PM, so each day ends by 6 PM) by rooms (Lihim ni Lola, Night at the Museum, Containment Breach). Difficulty shows as padlocks. Rooms that can't fit the group are greyed out.
 - A two-step form: team, leader contact and every player's name, then payment instructions, receipt upload and reference number.
 - Small groups can share a Messenger, Facebook, Instagram or phone contact with the others in their room.
 
@@ -78,7 +78,7 @@ Then open:
 ### Set up before you share the link
 
 In the dashboard, open **Settings**:
-1. Set the event date, venue, price per player and your GCash or bank details.
+1. Set the first and last event dates, venue, price per player and your GCash or bank details. The daily schedule repeats across the date range.
 2. Check the schedule: first game 9:00, last game 17:00, 45-minute games, a new game every 60 minutes.
 3. Write a line about each room and upload pictures and a poster when you have them. Until then the page shows placeholders.
 4. Set your own staff password.

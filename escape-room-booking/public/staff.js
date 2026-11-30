@@ -242,7 +242,11 @@ function renderBoard() {
   }, h('p', { class: 'stat-label', text: t.label }), h('p', { class: 'stat-value', text: String(t.value) }), h('p', { class: 'stat-sub', text: t.sub }))));
 
   $('#capLabel').textContent = String(d.settings.roomCapacity);
-  const dateText = d.settings.eventDate ? dateLong(d.settings.eventDate) : 'Date not set';
+  const dateText = d.settings.eventDate
+    ? (d.settings.eventEndDate && d.settings.eventEndDate !== d.settings.eventDate
+      ? `${dateShort(d.settings.eventDate)} – ${dateLong(d.settings.eventEndDate)}`
+      : dateLong(d.settings.eventDate))
+    : 'Date not set';
   $('#boardTitle').textContent = `Day board · ${dateText}`;
 
   const nowSlot = d.now.currentSlotId ? slotOf(d.now.currentSlotId) : null;
@@ -265,9 +269,9 @@ function renderBoard() {
   const head = h('div', { class: 'board-row board-head' }, h('div', { text: 'Time' }), d.rooms.map((r) => h('div', null, h('span', { text: r.name }), locks(r.difficulty))));
   const rows = d.slots.map((s) => {
     const isNow = s.id === d.now.currentSlotId;
-    const past = d.now.phase === 'after' || (d.now.phase === 'day' && d.now.minutes > toMinutes(s.end));
+    const past = !!s.date && (s.date < d.now.date || (s.date === d.now.date && d.now.minutes > toMinutes(s.end)));
     return h('div', { class: `board-row${isNow ? ' is-now' : ''}${past ? ' is-past' : ''}` },
-      h('div', { class: 'board-time' }, h('strong', { text: timeLabel(s.start) }), h('small', { text: isNow ? 'now' : `to ${timeLabel(s.end)}` })),
+      h('div', { class: 'board-time' }, h('strong', { text: s.date ? dateShort(s.date) : 'Date TBA' }), h('small', { text: `${timeLabel(s.start)}${isNow ? ' · now' : ` to ${timeLabel(s.end)}`}` })),
       d.rooms.map((r) => {
         const st = s.rooms[r.id];
         const c = cellNumbers(st);
@@ -720,7 +724,7 @@ async function showEmail(id) {
 /* --------------------------------------------------------------- settings */
 
 const FIELDS = {
-  sEventName: 'eventName', sHostName: 'hostName', sEventDate: 'eventDate', sTimezone: 'timezone', sTagline: 'tagline', sDescription: 'description',
+  sEventName: 'eventName', sHostName: 'hostName', sEventDate: 'eventDate', sEventEndDate: 'eventEndDate', sTimezone: 'timezone', sTagline: 'tagline', sDescription: 'description',
   sContact: 'contactInfo', sVenue: 'venue', sVenueAddress: 'venueAddress', sMapUrl: 'mapUrl', sCap: 'roomCapacity', sArrive: 'arriveBefore',
   sAlert: 'alertBefore', sCurrency: 'currency', sPrice: 'pricePerPlayer', sPayment: 'paymentInstructions', sPublicUrl: 'publicUrl',
 };

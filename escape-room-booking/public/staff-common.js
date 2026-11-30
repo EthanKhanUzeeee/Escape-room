@@ -42,7 +42,7 @@ function callText(phone, message) {
 function whenLabel(slotId, roomId) {
   const s = slotOf(slotId);
   const r = roomOf(roomId);
-  return `${s ? slotRange(s.start, s.end) : 'Removed time'} · ${r ? r.name : 'Removed room'}`;
+  return `${s ? `${s.date ? `${dateLong(s.date)}, ` : ''}${slotRange(s.start, s.end)}` : 'Removed time'} · ${r ? r.name : 'Removed room'}`;
 }
 
 function inTime(iso) {

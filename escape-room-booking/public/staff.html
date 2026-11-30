@@ -137,7 +137,8 @@
         <h3>Event</h3>
         <div class="field"><label for="sEventName">Event name</label><input id="sEventName" required maxlength="90"></div>
         <div class="field"><label for="sHostName">Hosted by</label><input id="sHostName" required maxlength="90"></div>
-        <div class="field"><label for="sEventDate">Event date</label><input id="sEventDate" type="date"><p class="hint">Leave empty to show "Date to be announced".</p></div>
+        <div class="field"><label for="sEventDate">First event date</label><input id="sEventDate" type="date"></div>
+        <div class="field"><label for="sEventEndDate">Last event date</label><input id="sEventEndDate" type="date"><p class="hint">The daily schedule repeats on every date in this range. Use the same date for a one-day event.</p></div>
         <div class="field"><label for="sTimezone">Time zone</label><input id="sTimezone" required maxlength="60"><p class="hint">Used for the "now" row and check-in cutoffs, e.g. Asia/Manila.</p></div>
         <div class="field full"><label for="sTagline">Tagline <span class="opt">optional</span></label><input id="sTagline" maxlength="200"></div>
         <div class="field full"><label for="sDescription">About the event</label><textarea id="sDescription" rows="8" maxlength="5000"></textarea><p class="hint">Blank line between paragraphs. Start lines with "- " for a list.</p></div>

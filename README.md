@@ -1,6 +1,6 @@
 # Escape Room Booking
 
-Booking and check-in software for a one-day escape room event.
+Booking and check-in software for escape room events spanning one or more days.
 
 | Folder | What it is |
 | --- | --- |

@@ -91,17 +91,21 @@ function render() {
 function renderDate() {
   const s = S.ev.settings;
   const slots = S.ev.slots;
-  const hours = slots.length ? `${timeLabel(slots[0].start)} – ${timeLabel(slots[slots.length - 1].end)}` : '';
+  const first = slots[0];
+  const last = slots[slots.length - 1];
+  const hours = first ? `${timeLabel(first.start)} – ${timeLabel(last.end)}` : '';
   if (s.eventDate) {
     $('#calMonth').textContent = monthShort(s.eventDate);
     $('#calDay').textContent = String(parseDate(s.eventDate).getDate());
-    $('#dateMain').textContent = dateLong(s.eventDate);
+    const endDate = s.eventEndDate || s.eventDate;
+    $('#dateMain').textContent = endDate !== s.eventDate ? `${dateShort(s.eventDate)} – ${dateLong(endDate)}` : dateLong(s.eventDate);
   } else {
     $('#calMonth').textContent = 'TBA';
     $('#calDay').textContent = '–';
     $('#dateMain').textContent = 'Date to be announced';
   }
-  $('#dateSub').textContent = slots.length ? `${hours} · ${plural(slots.length, 'time slot')}, ${slots.length ? minutesBetween(slots[0]) : ''}` : '';
+  const dailyCount = slots.filter((x) => !first || x.date === first.date).length;
+  $('#dateSub').textContent = slots.length ? `${hours} · ${plural(dailyCount, 'time slot')} each day, ${minutesBetween(first)}` : '';
 }
 
 function minutesBetween(slot) {
@@ -187,7 +191,11 @@ function renderGrid() {
   const head = [h('div', { class: 'sched-corner', role: 'columnheader' }, h('span', { class: 'sr-only', text: 'Time' }))];
   const tone = (r, i) => `tone-${roomStory(r, i).tone}${S.focus === r.id ? ' is-focus' : ''}`;
   rooms.forEach((r, i) => head.push(h('div', { class: `sched-room ${tone(r, i)}`, role: 'columnheader' }, h('span', { text: r.name }), locks(r.difficulty))));
-  const rows = S.ev.slots.map((slot) => h('div', { class: 'sched-row', role: 'row' },
+  const rows = S.ev.slots.flatMap((slot, index) => [
+    index === 0 || S.ev.slots[index - 1].date !== slot.date
+      ? h('div', { class: 'sched-row sched-day-label', role: 'row' }, h('div', { class: 'sched-time', role: 'rowheader', text: slot.date ? dateLong(slot.date) : 'Date to be announced' }), rooms.map(() => h('div', { class: 'sched-day-fill' })))
+      : null,
+    h('div', { class: 'sched-row', role: 'row' },
     h('div', { class: 'sched-time', role: 'rowheader' }, h('strong', { text: timeLabel(slot.start) }), h('small', { text: `to ${timeLabel(slot.end)}` })),
     rooms.map((r, i) => {
       const st = cellState(slot.rooms[r.id]);
@@ -201,7 +209,7 @@ function renderGrid() {
         'aria-label': `${r.name}, ${slotRange(slot.start, slot.end)}: ${st.text}${st.why ? `. ${st.why}` : ''}`,
         onclick: () => onCell(slot.id, r.id, st),
       }, h('span', { text: st.text }));
-    })));
+    }))].filter(Boolean));
   grid.replaceChildren(h('div', { class: 'sched-row sched-head', role: 'row' }, head), ...rows);
 }
 
@@ -279,7 +287,7 @@ function openBooking(slotId, roomId) {
   S.pick = { slotId, roomId };
   renderGrid();
   $('#sumRoom').textContent = room.name;
-  const date = S.ev.settings.eventDate ? `${dateShort(S.ev.settings.eventDate)}, ` : '';
+  const date = slot.date ? `${dateShort(slot.date)}, ` : '';
   $('#sumTime').textContent = `${date}${slotRange(slot.start, slot.end)} · ${TYPE_INFO[S.type].label}`;
 
   const needsName = S.type !== 'group';
