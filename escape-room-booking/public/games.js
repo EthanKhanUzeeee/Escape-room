@@ -255,7 +255,7 @@ function cluesBlock(g, max) {
 
 function renderSlots() {
   const d = G.data;
-  $('#dayTitle').textContent = `${dateLong(d.now.date)} · ${roomById(G.roomId).name}`;
+  $('#dayTitle').textContent = `${d.now.date ? dateLong(d.now.date) : 'Event day'} · ${roomById(G.roomId).name}`;
   $('#slotList').replaceChildren(...d.slots.map((s) => {
     const cell = cellOf(s);
     const g = cell.game;
@@ -267,7 +267,7 @@ function renderSlots() {
     return h('li', null, h('button', {
       type: 'button', class: `gm-slot-row ${STATUS[statusKey(cell)][1]}`, 'aria-current': s.id === G.slotId ? 'true' : null,
       onclick: () => { G.slotId = s.id; G.pinned = s.id !== autoSlotId(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
-    }, h('span', { class: 'gm-slot-time mono', text: `${dateShort(s.date)} · ${timeLabel(s.start)}` }), h('span', { class: 'gm-slot-who', text: who }), h('span', { class: 'gm-slot-state', text: right })));
+    }, h('span', { class: 'gm-slot-time mono', text: `${s.date ? dateShort(s.date) : ''}${s.date ? ' · ' : ''}${timeLabel(s.start)}` }), h('span', { class: 'gm-slot-who', text: who }), h('span', { class: 'gm-slot-state', text: right })));
   }));
 }
 

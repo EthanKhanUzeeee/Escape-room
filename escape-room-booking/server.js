@@ -1885,6 +1885,7 @@ function gamesData() {
     rooms: db.rooms.map((r) => ({ id: r.id, name: r.name, difficulty: r.difficulty })),
     slots: slots.map((slot) => ({
       id: slot.id,
+      date: slot.date,
       start: slot.start,
       end: slot.end,
       rooms: Object.fromEntries(db.rooms.map((r) => {
