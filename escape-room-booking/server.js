@@ -1047,7 +1047,7 @@ function publicEvent() {
     },
     rooms: db.rooms.map(publicRoom),
     slots: slots.map((slot) => ({
-      id: slot.id, start: slot.start, end: slot.end,
+      id: slot.id, date: slot.date || s.eventDate || '', start: slot.start, end: slot.end,
       rooms: Object.fromEntries(db.rooms.map((r) => { const st = roomState(slot, r.id); return [r.id, { free: st.onlineFree, closed: st.closed }]; })),
     })),
     playersBooked: sum(db.bookings.filter((b) => b.payment !== 'rejected'), (b) => b.players.length),

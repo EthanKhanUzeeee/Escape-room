@@ -190,14 +190,14 @@ function cellState(sr) {
 function renderGrid() {
   const grid = $('#sched');
   const rooms = S.ev.rooms;
-  const dates = [...new Set(S.ev.slots.map((slot) => slot.date))];
+  const dates = [...new Set(S.ev.slots.map((slot) => slot.date || S.ev.settings.eventDate || ''))];
   if (!dates.includes(S.activeDate)) S.activeDate = dates[0] ?? null;
   const dateIndex = dates.indexOf(S.activeDate);
   $('#dateStepCount').textContent = dates.length ? String(dateIndex + 1) : '–';
   $('#dateStepLabel').textContent = S.activeDate ? dateLong(S.activeDate) : 'Date to be announced';
   $('#prevDate').disabled = dateIndex <= 0;
   $('#nextDate').disabled = dateIndex < 0 || dateIndex >= dates.length - 1;
-  const daySlots = S.ev.slots.filter((slot) => slot.date === S.activeDate);
+  const daySlots = S.ev.slots.filter((slot) => (slot.date || S.ev.settings.eventDate || '') === S.activeDate);
   const head = [h('div', { class: 'sched-corner', role: 'columnheader' }, h('span', { class: 'sr-only', text: 'Time' }))];
   const tone = (r, i) => `tone-${roomStory(r, i).tone}${S.focus === r.id ? ' is-focus' : ''}`;
   rooms.forEach((r, i) => head.push(h('div', { class: `sched-room ${tone(r, i)}`, role: 'columnheader' }, h('span', { text: r.name }), locks(r.difficulty))));
@@ -216,6 +216,10 @@ function renderGrid() {
         onclick: () => onCell(slot.id, r.id, st),
       }, h('span', { text: st.text }));
     })));
+  if (!rows.length) {
+    grid.replaceChildren(h('p', { class: 'small muted', text: 'No bookable times are available yet. Please check back later.' }));
+    return;
+  }
   grid.replaceChildren(h('div', { class: 'sched-row sched-head', role: 'row' }, head), ...rows);
 }
 
@@ -288,7 +292,7 @@ function bind() {
 }
 
 function stepDate(amount) {
-  const dates = [...new Set(S.ev.slots.map((slot) => slot.date))];
+  const dates = [...new Set(S.ev.slots.map((slot) => slot.date || S.ev.settings.eventDate || ''))];
   const next = dates.indexOf(S.activeDate) + amount;
   if (next < 0 || next >= dates.length) return;
   S.activeDate = dates[next];
