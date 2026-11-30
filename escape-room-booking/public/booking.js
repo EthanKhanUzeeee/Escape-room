@@ -2,7 +2,7 @@
 /* Public booking page: ticket type → room + time grid → two-step form. */
 
 const SAVED_KEY = 'escape-room:booking';
-const S = { ev: null, type: 'group', size: { group: 1, private: 1 }, pick: null, step: 1, submitting: false, activeDate: null };
+const S = { ev: null, type: 'group', size: { group: 1, private: 2 }, pick: null, step: 1, submitting: false, activeDate: null };
 const bookDialog = $('#bookDialog');
 const findDialog = $('#findDialog');
 let receipt;
@@ -74,11 +74,13 @@ function render() {
   const dailyTimes = dates.length ? S.ev.slots.filter((slot) => slot.date === dates[0]).length : 0;
   $('#spotsSummary').textContent = `${S.ev.totalSpots - S.ev.playersBooked} of ${S.ev.totalSpots} spots open · ${dailyTimes} times per day × ${S.ev.rooms.length} rooms × ${dates.length} days`;
 
-  for (const id of ['#venue', '#venue2']) $(id).textContent = s.venue;
-  for (const id of ['#venueAddress', '#venueAddress2']) { $(id).textContent = s.venueAddress; $(id).hidden = !s.venueAddress; }
+  for (const id of ['#venue', '#venue2']) { const el = $(id); if (el) el.textContent = s.venue; }
+  for (const id of ['#venueAddress', '#venueAddress2']) { const el = $(id); if (el) { el.textContent = s.venueAddress; el.hidden = !s.venueAddress; } }
   const map = $('#mapLink');
-  map.hidden = !/^https:\/\//i.test(s.mapUrl || '');
-  if (!map.hidden) map.href = s.mapUrl;
+  if (map) {
+    map.hidden = !/^https:\/\//i.test(s.mapUrl || '');
+    if (!map.hidden) map.href = s.mapUrl;
+  }
 
   renderDate();
   renderRichText($('#description'), s.description);
@@ -170,10 +172,7 @@ function renderTypes() {
       $('[data-size]', card).textContent = String(size(type));
     }
   }
-  const hint = $('#pickerHint');
-  if (!S.type) hint.textContent = "Choose how you're joining first.";
-  else if (S.type === 'group') hint.textContent = `Showing rooms with space for ${plural(size(), 'player')}. You'll share the room with other players.`;
-  else hint.textContent = `${TYPE_INFO[S.type].label} needs an empty room. Rooms other players already booked are greyed out.`;
+  $('#pickerHint').textContent = "Choose a room and time first; you'll select how you're joining in the booking window.";
 }
 
 function cellState(sr) {
@@ -252,8 +251,8 @@ function bind() {
   for (const card of $$('.ticket-type')) {
     $('.tt-main', card).addEventListener('click', () => {
       S.type = card.dataset.type;
-      S.pick = null;
       renderTypes();
+      if (S.pick) updateBookingType();
       renderGrid();
     });
     for (const btn of $$('[data-step]', card)) {
@@ -262,7 +261,7 @@ function bind() {
         const [min, max] = [1, cap()];
         S.size[type] = Math.min(max, Math.max(min, size(type) + Number(btn.dataset.step)));
         renderTypes();
-        renderGrid();
+        if (S.pick) updateBookingType();
       });
     }
   }
@@ -311,24 +310,43 @@ function openBooking(slotId, roomId) {
   renderGrid();
   $('#sumRoom').textContent = room.name;
   const date = slot.date ? `${dateShort(slot.date)}, ` : '';
-  $('#sumTime').textContent = `${date}${slotRange(slot.start, slot.end)} · ${TYPE_INFO[S.type].label}`;
+  $('#sumTime').textContent = `${date}${slotRange(slot.start, slot.end)}`;
+  updateBookingType();
+  setStep(1);
+  bookDialog.showModal();
+  $('.ticket-type.is-selected .tt-main')?.focus();
+}
 
+function updateBookingType() {
+  const slot = S.pick ? slotById(S.pick.slotId) : null;
+  const state = slot ? slot.rooms[S.pick.roomId] : null;
+  if (state && S.type === 'group' && state.free > 0 && S.size.group > state.free) {
+    S.size.group = state.free;
+    renderTypes();
+  }
+  const fits = !state || (S.type === 'group'
+    ? state.free >= size('group')
+    : state.free === cap());
+  const error = $('#bookingTypeError');
+  error.hidden = fits;
+  error.textContent = fits ? '' : (S.type === 'group'
+    ? `This room only has ${plural(state.free, 'open spot')}. Reduce your group size or choose another room and time.`
+    : 'This room already has other players. Choose an empty room and time for a full team or private room.');
   const needsName = S.type !== 'group';
   $('#teamName').required = needsName;
   $('#teamOpt').hidden = needsName;
   $('#formStepper').hidden = S.type === 'team';
   $('#optin').hidden = S.type !== 'group';
+  const date = slot && slot.date ? `${dateShort(slot.date)}, ` : '';
+  $('#sumTime').textContent = `${date}${slot ? slotRange(slot.start, slot.end) : ''} · ${TYPE_INFO[S.type].label}`;
   renderMemberInputs();
-  setStep(1);
-  bookDialog.showModal();
-  $('#teamName').focus();
 }
 
 function formLimits() {
   if (S.type === 'team') return [cap(), cap()];
   const free = S.pick ? slotById(S.pick.slotId).rooms[S.pick.roomId].free : cap();
   if (S.type === 'group') return [1, Math.min(cap(), free)];
-  return [1, cap()];
+  return [2, cap()];
 }
 
 function changeFormSize(delta) {
@@ -377,7 +395,7 @@ function setStep(n) {
   const next = $('#nextBtn');
   next.disabled = false;
   next.textContent = n === 1 ? 'Continue to payment' : n === 2 ? 'Submit booking' : 'Done';
-  $('#stepLabel').textContent = n === 1 ? 'Step 1 of 2 · Your team' : n === 2 ? 'Step 2 of 2 · Payment' : 'All set';
+  $('#stepLabel').textContent = n === 1 ? 'Step 1 of 2 · Your booking' : n === 2 ? 'Step 2 of 2 · Payment' : 'All set';
   $('#sheetTitle').textContent = n === 3 ? 'Booking received' : 'Your booking';
   showFormError('');
   if (n === 2) {
@@ -420,6 +438,11 @@ function validateStep(sel) {
 async function onSubmit(e) {
   e.preventDefault();
   if (S.step === 1) {
+    updateBookingType();
+    if (!$('#bookingTypeError').hidden) {
+      showFormError($('#bookingTypeError').textContent);
+      return;
+    }
     if (validateStep('#step1')) setStep(2);
   } else if (S.step === 2) {
     if (!receipt.value) { showFormError('Upload your payment receipt before submitting.'); return; }

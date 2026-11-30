@@ -63,6 +63,26 @@
 </section>
 
 <main id="main" class="no-cover">
+  <section class="band band-info" aria-label="About the event">
+    <div class="wrap info-grid">
+      <section>
+        <h2 class="section-title">How booking works</h2>
+        <ol class="steps">
+          <li><strong>Pick a date, room and time</strong><span>Choose an available room and time slot from the schedule.</span></li>
+          <li><strong>Choose how you're joining</strong><span>Select a full team, small group or solo, or a private room in the booking window.</span></li>
+          <li><strong>Add your players and pay</strong><span>List everyone, pay, and upload a screenshot of the receipt.</span></li>
+          <li><strong>Get your QR ticket</strong><span>Once your payment is approved, your ticket arrives by email. Show it at the door.</span></li>
+        </ol>
+      </section>
+      <div class="info-side">
+        <section>
+          <h2 class="section-title">About the event</h2>
+          <div class="prose" id="description"></div>
+        </section>
+      </div>
+    </div>
+  </section>
+
   <section class="band" id="rooms" aria-labelledby="roomsTitle">
     <div class="wrap">
       <header class="band-head">
@@ -94,43 +114,10 @@
       </div>
 
       <div class="reg-body" id="regBody">
-        <p>Welcome! How are you joining?</p>
-        <div class="ticket-type" data-type="group">
-            <button type="button" class="tt-main" role="radio" aria-checked="false">
-              <span class="tt-radio" aria-hidden="true"></span>
-              <span class="tt-text"><strong>Small Group or Solo · 1–<span data-cap></span> players</strong><span class="small muted">We'll fill your room with other players booking the same time.</span></span>
-              <span class="tt-price" data-price></span>
-            </button>
-            <div class="tt-count" hidden>
-              <span>How many in your group?</span>
-              <div class="stepper"><button type="button" data-step="-1" aria-label="One fewer player">−</button><output data-size>1</output><button type="button" data-step="1" aria-label="One more player">+</button></div>
-            </div>
-          </div>
-          <div class="ticket-type" data-type="private">
-            <button type="button" class="tt-main" role="radio" aria-checked="false">
-              <span class="tt-radio" aria-hidden="true"></span>
-              <span class="tt-text"><strong>Private Room · 2–<span data-cap></span> players</strong><span class="small muted">Keep the room to yourselves. You pay for all <span data-cap></span> spots.</span></span>
-              <span class="tt-price" data-price></span>
-            </button>
-            <div class="tt-count" hidden>
-              <span>How many in your group?</span>
-              <div class="stepper"><button type="button" data-step="-1" aria-label="One fewer player">−</button><output data-size>1</output><button type="button" data-step="1" aria-label="One more player">+</button></div>
-            </div>
-          </div>
-        <div class="ticket-types" id="ticketTypes" role="radiogroup" aria-label="How you're joining">
-          <div class="ticket-type" data-type="team">
-            <button type="button" class="tt-main" role="radio" aria-checked="false">
-              <span class="tt-radio" aria-hidden="true"></span>
-              <span class="tt-text"><strong>Full Team · <span data-cap></span> players</strong><span class="small muted">A whole room for your team.</span></span>
-              <span class="tt-price" data-price></span>
-            </button>
-          </div>
-        </div>
-
         <div class="picker" id="picker">
           <div class="picker-head">
             <p class="strong" id="pickerTitle">Pick a date, room and time</p>
-            <p class="small muted" id="pickerHint">Choose how you're joining first.</p>
+            <p class="small muted" id="pickerHint">Choose a room and time first; you'll select how you're joining in the booking window.</p>
           </div>
           <div class="date-picker" aria-label="Choose event date">
             <button class="date-step" id="prevDate" type="button" aria-label="Previous date">&lt;</button>
@@ -184,32 +171,6 @@
     </div>
   </section>
 
-  <section class="band band-info" aria-label="About the event">
-    <div class="wrap info-grid">
-      <section>
-        <h2 class="section-title">How booking works</h2>
-        <ol class="steps">
-          <li><strong>Choose how you're joining</strong><span>A full team, a small group or solo, or a private room for your group.</span></li>
-          <li><strong>Pick a room and time</strong><span>The grid only lets you pick rooms with enough space for your group.</span></li>
-          <li><strong>Add your players and pay</strong><span>List everyone, pay, and upload a screenshot of the receipt.</span></li>
-          <li><strong>Get your QR ticket</strong><span>Once your payment is approved, your ticket arrives by email. Show it at the door.</span></li>
-        </ol>
-      </section>
-
-      <div class="info-side">
-        <section>
-          <h2 class="section-title">About the event</h2>
-          <div class="prose" id="description"></div>
-        </section>
-        <section>
-          <h2 class="section-title">Location</h2>
-          <p class="strong" id="venue2"></p>
-          <p class="muted" id="venueAddress2"></p>
-          <p><a id="mapLink" href="#" target="_blank" rel="noopener noreferrer" hidden>Open in Maps</a></p>
-        </section>
-      </div>
-    </div>
-  </section>
 </main>
 
 <footer class="wrap foot">
@@ -236,6 +197,35 @@
       </div>
 
       <div class="step" id="step1">
+        <fieldset class="field join-picker">
+          <legend>How are you joining?</legend>
+          <div class="ticket-types" id="ticketTypes" role="radiogroup" aria-label="How you're joining">
+            <div class="ticket-type" data-type="group">
+              <button type="button" class="tt-main" role="radio" aria-checked="false">
+                <span class="tt-radio" aria-hidden="true"></span>
+                <span class="tt-text"><strong>Small Group or Solo · 1–<span data-cap></span> players</strong><span class="small muted">We'll fill your room with other players booking the same time.</span></span>
+                <span class="tt-price" data-price></span>
+              </button>
+              <div class="tt-count" hidden><span>How many in your group?</span><div class="stepper"><button type="button" data-step="-1" aria-label="One fewer player">−</button><output data-size>1</output><button type="button" data-step="1" aria-label="One more player">+</button></div></div>
+            </div>
+            <div class="ticket-type" data-type="private">
+              <button type="button" class="tt-main" role="radio" aria-checked="false">
+                <span class="tt-radio" aria-hidden="true"></span>
+                <span class="tt-text"><strong>Private Room · 2–<span data-cap></span> players</strong><span class="small muted">Keep the room to yourselves. You pay for all <span data-cap></span> spots.</span></span>
+                <span class="tt-price" data-price></span>
+              </button>
+              <div class="tt-count" hidden><span>How many in your group?</span><div class="stepper"><button type="button" data-step="-1" aria-label="One fewer player">−</button><output data-size>1</output><button type="button" data-step="1" aria-label="Add a player">+</button></div></div>
+            </div>
+            <div class="ticket-type" data-type="team">
+              <button type="button" class="tt-main" role="radio" aria-checked="false">
+                <span class="tt-radio" aria-hidden="true"></span>
+                <span class="tt-text"><strong>Full Team · <span data-cap></span> players</strong><span class="small muted">A whole room for your team.</span></span>
+                <span class="tt-price" data-price></span>
+              </button>
+            </div>
+          </div>
+          <p class="form-error" id="bookingTypeError" role="alert" hidden></p>
+        </fieldset>
         <div class="field">
           <label for="teamName">Team name <span class="opt" id="teamOpt">optional</span></label>
           <input id="teamName" maxlength="60" autocomplete="off" placeholder="e.g. The Lockpickers">

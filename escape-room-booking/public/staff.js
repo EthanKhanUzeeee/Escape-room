@@ -385,8 +385,26 @@ function renderBookingDrawer() {
   ];
   if (b.rejectReason) rows.push(['Reject reason', b.rejectReason]);
 
-  const slotSel = h('select', { 'aria-label': 'Time' }, d.slots.map((s) => h('option', { value: s.id, text: slotRange(s.start, s.end) })));
-  slotSel.value = b.slotId;
+  const moveDates = [...new Set(d.slots.map((s) => s.date || ''))];
+  let moveDateIndex = Math.max(0, moveDates.indexOf(slotOf(b.slotId)?.date || ''));
+  const slotSel = h('select', { 'aria-label': 'Time' });
+  const moveDateLabel = h('span', { class: 'date-step-label' });
+  const prevMoveDate = h('button', { type: 'button', class: 'date-step', 'aria-label': 'Previous date', text: '<' });
+  const nextMoveDate = h('button', { type: 'button', class: 'date-step', 'aria-label': 'Next date', text: '>' });
+  const refreshMoveDate = () => {
+    const date = moveDates[moveDateIndex] || '';
+    moveDateLabel.textContent = date ? parseDate(date).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : 'Date to be announced';
+    prevMoveDate.disabled = moveDateIndex <= 0;
+    nextMoveDate.disabled = moveDateIndex >= moveDates.length - 1;
+    const daySlots = d.slots.filter((s) => (s.date || '') === date);
+    const keep = daySlots.some((s) => s.id === slotSel.value) ? slotSel.value : null;
+    slotSel.replaceChildren(...daySlots.map((s) => h('option', { value: s.id, text: slotRange(s.start, s.end) })));
+    slotSel.value = keep || (date === (slotOf(b.slotId)?.date || '') ? b.slotId : daySlots[0]?.id || '');
+  };
+  prevMoveDate.addEventListener('click', () => { if (moveDateIndex > 0) { moveDateIndex--; refreshMoveDate(); } });
+  nextMoveDate.addEventListener('click', () => { if (moveDateIndex < moveDates.length - 1) { moveDateIndex++; refreshMoveDate(); } });
+  refreshMoveDate();
+  const moveDatePicker = h('div', { class: 'date-picker' }, prevMoveDate, moveDateLabel, nextMoveDate);
   const roomSel = h('select', { 'aria-label': 'Room' }, d.rooms.map((r) => h('option', { value: r.id, text: r.name })));
   roomSel.value = b.roomId;
 
@@ -422,6 +440,7 @@ function renderBookingDrawer() {
     h('dl', { class: 'summary' }, rows.flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { text: v })])),
     checkinCard(b, { showWhen: false }),
     h('div', { class: 'field' }, h('span', { class: 'label', text: 'Move to another room or time' }),
+      moveDatePicker,
       h('div', { class: 'contact-row' }, slotSel, roomSel, h('button', {
         type: 'button', class: 'btn btn-small', text: 'Move',
         onclick: async () => {
