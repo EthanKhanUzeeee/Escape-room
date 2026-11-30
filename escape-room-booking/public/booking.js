@@ -194,7 +194,7 @@ function renderGrid() {
   if (!dates.includes(S.activeDate)) S.activeDate = dates[0] ?? null;
   const dateIndex = dates.indexOf(S.activeDate);
   const dateLabel = S.activeDate
-    ? `${parseDate(S.activeDate).toLocaleDateString('en-US', { month: 'long' })} (Day ${dateIndex + 1})`
+    ? parseDate(S.activeDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
     : 'Date to be announced';
   $('#dateStepLabel').textContent = dateLabel;
   $('#prevDate').disabled = dateIndex <= 0;
