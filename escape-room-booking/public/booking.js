@@ -193,8 +193,10 @@ function renderGrid() {
   const dates = [...new Set(S.ev.slots.map((slot) => slot.date || S.ev.settings.eventDate || ''))];
   if (!dates.includes(S.activeDate)) S.activeDate = dates[0] ?? null;
   const dateIndex = dates.indexOf(S.activeDate);
-  $('#dateStepCount').textContent = dates.length ? String(dateIndex + 1) : '–';
-  $('#dateStepLabel').textContent = S.activeDate ? dateLong(S.activeDate) : 'Date to be announced';
+  const dateLabel = S.activeDate
+    ? `${parseDate(S.activeDate).toLocaleDateString('en-US', { month: 'long' })} (Day ${dateIndex + 1})`
+    : 'Date to be announced';
+  $('#dateStepLabel').textContent = dateLabel;
   $('#prevDate').disabled = dateIndex <= 0;
   $('#nextDate').disabled = dateIndex < 0 || dateIndex >= dates.length - 1;
   const daySlots = S.ev.slots.filter((slot) => (slot.date || S.ev.settings.eventDate || '') === S.activeDate);
