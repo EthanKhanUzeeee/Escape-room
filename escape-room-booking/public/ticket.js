@@ -15,6 +15,7 @@ async function init() {
     toast(ok ? 'Link copied. Send it to your group.' : 'Copy the link from the address bar.');
   });
   $('#reupload').addEventListener('submit', onReupload);
+  $('#contactForm').addEventListener('submit', onContactUpdate);
   await load();
   checkStaff();
   setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);
@@ -102,11 +103,40 @@ function render() {
     ['Reference no.', T.referenceNo],
   ];
   $('#tDetails').replaceChildren(...rows.flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { class: k === 'Booking code' ? 'mono' : null, text: v })]));
+  if (document.activeElement !== $('#contactEmail')) $('#contactEmail').value = T.email || '';
+  if (document.activeElement !== $('#contactPhone')) $('#contactPhone').value = T.phone || '';
   const map = $('#tMap');
   map.hidden = !/^https:\/\//i.test(e.mapUrl || '');
   if (!map.hidden) map.href = e.mapUrl;
   $('#tArrive').textContent = T.slot ? `Arrive by ${timeLabel(addMinutes(T.slot.start, -e.arriveBefore))} for check-in and the briefing.` : 'Arrive 15 minutes early for check-in.';
   $('#tContact').textContent = e.contactInfo ? `Questions? ${e.contactInfo}` : '';
+}
+
+async function onContactUpdate(e) {
+  e.preventDefault();
+  $('#contactError').hidden = true;
+  $('#contactSaved').hidden = true;
+  const form = $('#contactForm');
+  if (!form.reportValidity()) return;
+  const button = $('#contactSave');
+  button.disabled = true;
+  try {
+    const result = await api(`/api/ticket/${encodeURIComponent(token)}/contact`, {
+      method: 'POST',
+      body: { email: $('#contactEmail').value, phone: $('#contactPhone').value },
+    });
+    T = result.ticket;
+    render();
+    $('#contactSaved').textContent = result.ticketResent
+      ? 'Contact details saved. A new QR ticket is being sent to this email.'
+      : 'Contact details saved. Future booking messages will use this email and number.';
+    $('#contactSaved').hidden = false;
+  } catch (err) {
+    $('#contactError').textContent = err.message;
+    $('#contactError').hidden = false;
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function renderRoommates() {

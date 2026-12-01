@@ -99,6 +99,17 @@
         <p class="small"><a id="tMap" href="#" target="_blank" rel="noopener noreferrer" hidden>Open venue in Maps</a></p>
       </section>
       <section>
+        <h2 class="section-title">Contact details</h2>
+        <p class="small muted">Update your email or mobile number. If payment is approved, we’ll resend your QR ticket to the updated email.</p>
+        <form id="contactForm" class="stack-sm" novalidate>
+          <div class="field"><label for="contactEmail">Email</label><input id="contactEmail" type="email" required maxlength="120" autocomplete="email"></div>
+          <div class="field"><label for="contactPhone">Mobile number</label><input id="contactPhone" type="tel" required maxlength="30" autocomplete="tel" placeholder="09XX XXX XXXX" pattern="[0-9+\(\)\-\s]{7,30}"></div>
+          <p class="form-error" id="contactError" role="alert" hidden></p>
+          <p class="small muted" id="contactSaved" role="status" hidden></p>
+          <button class="btn btn-primary" id="contactSave" type="submit">Save contact details</button>
+        </form>
+      </section>
+      <section>
         <h2 class="section-title">Good to know</h2>
         <ul class="small muted rules">
           <li id="tArrive"></li>

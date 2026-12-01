@@ -1075,6 +1075,7 @@ function ticketView(b) {
   const st = slot ? roomState(slot, b.roomId) : null;
   return {
     code: b.code, type: b.type, teamName: b.teamName, label: bookingLabel(b), leaderName: b.leaderName,
+    email: b.email, phone: b.phone,
     players: b.players.map((p) => ({ name: p.name, checkedIn: !!p.inAt })),
     amount: b.amount, payment: b.payment, rejectReason: b.rejectReason || '', referenceNo: b.referenceNo,
     slot: slot ? { id: slot.id, start: slot.start, end: slot.end } : null,
@@ -1247,6 +1248,23 @@ async function handleReupload(req, res, token) {
   saveDb();
   scheduleSync();
   json(res, 200, { ticket: ticketView(b) });
+}
+
+async function handleContactUpdate(req, res, token) {
+  const b = findByToken(token);
+  const body = await readJson(req);
+  const email = text(body.email, 120, { required: true, label: 'Email' }).toLowerCase();
+  if (!EMAIL_RE.test(email)) throw httpError(400, 'Enter a valid email address.');
+  const phone = text(body.phone, 30, { required: true, label: 'Mobile number' });
+  if (!PHONE_RE.test(phone)) throw httpError(400, 'Enter a valid mobile number.');
+
+  b.email = email;
+  b.phone = phone;
+  b.updatedAt = new Date().toISOString();
+  saveDb();
+  scheduleSync();
+  if (b.payment === 'approved') emailTicket(b).catch((e) => console.error(e));
+  json(res, 200, { ticket: ticketView(b), ticketResent: b.payment === 'approved' });
 }
 
 async function handleFind(req, res) {
@@ -2114,6 +2132,7 @@ async function routeApi(req, res, p) {
   if (m === 'POST' && p === '/api/book') return handleBook(req, res);
   if (m === 'POST' && p === '/api/find') return handleFind(req, res);
   if ((mm = p.match(new RegExp(`^/api/ticket/${TOKEN}$`))) && m === 'GET') return json(res, 200, ticketView(findByToken(mm[1])));
+  if ((mm = p.match(new RegExp(`^/api/ticket/${TOKEN}/contact$`))) && m === 'POST') return handleContactUpdate(req, res, mm[1]);
   if ((mm = p.match(new RegExp(`^/api/ticket/${TOKEN}/receipt$`))) && m === 'POST') return handleReupload(req, res, mm[1]);
   if (m === 'GET' && p === '/api/leaderboard') return jsonNow(res, 200, leaderboardData());
   if (m === 'POST' && p === '/api/staff/login') return handleLogin(req, res);
