@@ -552,6 +552,16 @@ function allSlots(schedule = db.settings.schedule) {
 const slotById = (id) => allSlots().find((s) => s.id === id);
 const roomById = (id) => db.rooms.find((r) => r.id === id);
 
+// The venue is reserved on Dec 2, 2026 from 9:00 AM through 12:00 PM.
+// Block these starts across every room, including direct requests and staff moves.
+const UNAVAILABLE_SLOT_IDS = new Set([
+  '2026-12-02-0900',
+  '2026-12-02-1000',
+  '2026-12-02-1100',
+  '2026-12-02-1200',
+]);
+const isUnavailableSlot = (slot) => !!slot && UNAVAILABLE_SLOT_IDS.has(slot.id);
+
 function eventDayState(forDate = db.settings.eventDate) {
   const n = nowInTz();
   const date = forDate;
@@ -565,12 +575,14 @@ function eventDayState(forDate = db.settings.eventDate) {
 
 /** Check-in has closed and missing players' spots are open to standby. */
 function isReleased(slot, roomId) {
+  if (isUnavailableSlot(slot)) return false;
   if (db.releases[`${slot.id}:${roomId}`]) return true;
   const st = eventDayState(slot.date);
   return st.phase === 'after' || (st.phase === 'day' && st.minutes >= slot.startMin);
 }
 
 function isClosedOnline(slot) {
+  if (isUnavailableSlot(slot)) return true;
   const st = eventDayState(slot.date);
   return st.phase === 'after' || (st.phase === 'day' && st.minutes >= slot.startMin);
 }
@@ -604,6 +616,7 @@ function roomState(slot, roomId, excludeBookingId) {
 
 /** Why a booking of this type and size can't go in this room, or null if it fits. */
 function fitProblem(type, size, slot, roomId, excludeBookingId, { ignoreClosed = false } = {}) {
+  if (isUnavailableSlot(slot)) return 'This time slot is unavailable.';
   const st = roomState(slot, roomId, excludeBookingId);
   if (st.closed && !ignoreClosed) return 'Booking for this time has closed.';
   if (type === 'group') {
@@ -1500,6 +1513,7 @@ async function walkinAction(req, res, id, action) {
     const slot = slotById(body.slotId);
     const room = roomById(body.roomId);
     if (!slot || !room) throw httpError(400, 'Pick the room and time with the open spot.');
+    if (isUnavailableSlot(slot)) throw httpError(409, 'This time slot is unavailable.');
     if (action === 'place') {
       const st = roomState(slot, room.id);
       if (st.doorFree < w.size) throw httpError(409, st.doorFree ? `Only ${st.doorFree} spots are open there right now.` : 'No spots are open there right now.');
