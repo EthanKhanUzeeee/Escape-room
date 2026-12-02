@@ -552,15 +552,9 @@ function allSlots(schedule = db.settings.schedule) {
 const slotById = (id) => allSlots().find((s) => s.id === id);
 const roomById = (id) => db.rooms.find((r) => r.id === id);
 
-// The venue is reserved on Dec 2, 2026 from 9:00 AM through 12:00 PM.
-// Block these starts across every room, including direct requests and staff moves.
-const UNAVAILABLE_SLOT_IDS = new Set([
-  '2026-12-02-0900',
-  '2026-12-02-1000',
-  '2026-12-02-1100',
-  '2026-12-02-1200',
-]);
-const isUnavailableSlot = (slot) => !!slot && UNAVAILABLE_SLOT_IDS.has(slot.id);
+// All rooms are unavailable for the full day on Dec 2, 2026, including
+// direct booking requests, staff moves, and walk-in placement.
+const isUnavailableSlot = (slot) => !!slot && slot.date === '2026-12-02';
 
 function eventDayState(forDate = db.settings.eventDate) {
   const n = nowInTz();
