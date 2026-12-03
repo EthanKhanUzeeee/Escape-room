@@ -229,6 +229,10 @@ function controls(cell, slot) {
   }
   if (g.status === 'paused') {
     return h('div', { class: 'gm-controls' },
+      h('div', { class: 'gm-time-adjust' },
+        h('span', { class: 'small muted', text: `Remaining ${clock(Math.max(0, g.limitMs - g.playedMs))}` }),
+        actionButton('− 1 sec', '', () => act(url('time-adjust'), { delta: -1 }, 'Removed one second from the remaining time.')),
+        actionButton('+ 1 sec', '', () => act(url('time-adjust'), { delta: 1 }, 'Added one second to the remaining time.'))),
       actionButton('Resume', 'btn-primary gm-big', () => act(url('resume'), {}, 'Resumed.')),
       h('div', { class: 'gm-row' },
         actionButton('Stop · team opened the exit', 'gm-stop', () => act(url('stop'), {}, (d) => escapedToast(d, g.id))),
@@ -356,6 +360,8 @@ function escapedToast(d, id) {
 
 function bindEdit() {
   const form = $('#editForm');
+  $('#escapeInput').addEventListener('input', () => formatEscapeInput(false));
+  $('#escapeInput').addEventListener('blur', () => formatEscapeInput(true));
   form.addEventListener('change', () => { $('#escapeField').hidden = form.result.value !== 'escaped'; });
   $('#editCancel').addEventListener('click', () => $('#editDialog').close());
   $('#editDialog').addEventListener('close', disarmDelete);
@@ -402,6 +408,14 @@ function bindEdit() {
       btn.disabled = false;
     }
   });
+}
+
+function formatEscapeInput(onBlur) {
+  const input = $('#escapeInput');
+  const digits = input.value.replace(/\D/g, '').slice(0, 5);
+  if (!digits) return;
+  if (digits.length >= 3) input.value = `${digits.slice(0, -2)}:${digits.slice(-2)}`;
+  else if (onBlur) input.value = `0:${digits.padStart(2, '0')}`;
 }
 
 function disarmDelete() {

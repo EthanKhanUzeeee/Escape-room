@@ -477,6 +477,7 @@ async function submitBooking() {
     email: $('#email').value,
     phone: $('#phone').value,
     players: $$('#memberInputs input').map((i) => i.value),
+    photoConsent: $('#photoConsent').checked,
     contact: S.type === 'group' ? { share: $('#shareContact').checked, kind: $('#contactKind').value, value: $('#contactValue').value } : null,
     referenceNo: $('#referenceNo').value,
     receipt: { name: receipt.value.name, data: receipt.value.data },
@@ -513,7 +514,7 @@ function showSuccess(r, email) {
   const t = r.ticket;
   $('#successCode').textContent = r.code;
   $('#copyCode').textContent = 'Copy code';
-  $('#successText').textContent = `We emailed ${email}. Your QR ticket arrives in a second email once your payment is approved.`;
+  $('#successText').textContent = `Booking received. We’ll email ${email} when payment is reviewed. After approval, your QR ticket and event updates will be sent to this address. You can edit your email or phone from your ticket page.`;
   const rows = [
     ['Team', t.label],
     ['Room', t.room.name],

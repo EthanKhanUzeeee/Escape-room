@@ -99,6 +99,8 @@ dialog.sheet { overflow: hidden; } /* the form body scrolls, not the dialog */
 .players-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .players-head legend { float: left; padding: 0; font-size: 13px; font-weight: 600; }
 .optin { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px dashed var(--line-strong); border-radius: 12px; }
+.photo-consent { background: var(--surface); }
+.photo-consent .check { line-height: 1.5; }
 
 /* ------------------------------------------------------------ ticket page */
 
@@ -204,6 +206,19 @@ button.stat:hover { border-color: var(--accent); }
 .pill-due { background: var(--bad-soft); color: var(--bad); }
 .open-spots { display: flex; flex-wrap: wrap; gap: 8px; }
 .open-spot { padding: 6px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; }
+
+.email-sessions { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-top: 14px; }
+.email-session { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
+.email-session:hover, .email-session.is-active { border-color: var(--accent); background: var(--accent-soft); }
+.email-recipients { display: flex; flex-direction: column; gap: 10px; }
+.email-recipient { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.email-recipient-head { display: flex; align-items: flex-start; gap: 10px; }
+.email-recipient-head input[type="checkbox"] { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--accent); }
+.email-recipient-contact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: 8px; }
+.email-recipient-contact .field label { font-size: 12px; }
+.email-recipient-contact input { min-width: 0; }
+.compose-preview { height: 420px; }
+@media (max-width: 680px) { .email-recipient-contact { grid-template-columns: minmax(0, 1fr); } }
 
 .mail-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 16px; align-items: start; }
 @media (max-width: 900px) { .mail-layout { grid-template-columns: minmax(0, 1fr); } }

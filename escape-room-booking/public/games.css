@@ -125,6 +125,8 @@ body.gm { min-height: 100dvh; background: var(--bg); }
 /* ------------------------------------------------------------------ actions */
 
 .gm-controls { display: grid; gap: 10px; }
+.gm-time-adjust { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gm-time-adjust .small { margin-right: auto; }
 .gm-big { width: 100%; min-height: 64px; border-radius: 14px; font-size: 19px; white-space: normal; text-align: center; }
 .gm-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .gm-row .btn { min-height: 50px; white-space: normal; text-align: center; }

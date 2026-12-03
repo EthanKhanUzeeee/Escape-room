@@ -1,8 +1,11 @@
 'use strict';
 /* Staff dashboard: day board, payment review, bookings, standby, emails, settings. */
 
-const TABS = ['board', 'payments', 'bookings', 'standby', 'emails', 'settings'];
-const A = { tab: 'board', reviewIdx: 0, filter: { q: '', pay: 'all', slot: 'all' }, drawer: null, mailId: null, settingsDirty: false };
+const TABS = ['board', 'payments', 'bookings', 'standby', 'email', 'emails', 'settings'];
+const A = {
+  tab: 'board', reviewIdx: 0, filter: { q: '', pay: 'all', slot: 'all' }, drawer: null, mailId: null, settingsDirty: false,
+  emailDateIndex: 0, emailSession: null, emailSelectedIds: new Set(), composePreviewKey: null,
+};
 const drawer = $('#drawer');
 
 STAFF.onData = renderAll;
@@ -23,7 +26,7 @@ async function boot() {
 
 async function poll() {
   if (!STAFF.data || $('#appView').hidden || document.visibilityState !== 'visible') return;
-  if (A.tab === 'settings' || A.tab === 'emails') return;
+  if (A.tab === 'settings' || A.tab === 'email' || A.tab === 'emails') return;
   // don't redraw under someone mid-task: an open panel, or a field being typed in
   if (drawer.open || isEditing()) return;
   const before = new Set(STAFF.data.bookings.map((b) => b.id));
@@ -105,6 +108,14 @@ function bind() {
   $('#passwordForm').addEventListener('submit', changePassword);
   bindClearBookings();
   $('#testMailForm').addEventListener('submit', sendTest);
+  $('#emailPrevDate').addEventListener('click', () => stepEmailDate(-1));
+  $('#emailNextDate').addEventListener('click', () => stepEmailDate(1));
+  $('#emailSelectAll').addEventListener('click', () => selectEmailRecipients(true));
+  $('#emailSelectNone').addEventListener('click', () => selectEmailRecipients(false));
+  $('#emailTemplate').addEventListener('change', () => applyEmailTemplate($('#emailTemplate').value));
+  for (const id of ['#composeSubject', '#composeBody']) $(id).addEventListener('input', invalidateEmailPreview);
+  $('#previewGroupEmail').addEventListener('click', previewGroupEmail);
+  $('#sendGroupEmail').addEventListener('click', sendGroupEmail);
   $('#copyScript').addEventListener('click', async () => toast((await copyText($('#scriptBox').textContent)) ? 'Script copied. Paste it into Apps Script.' : 'Select the script and copy it.'));
   drawer.addEventListener('click', (e) => { if (e.target === drawer) drawer.close(); });
   drawer.addEventListener('close', () => { A.drawer = null; });
@@ -130,6 +141,7 @@ function renderAll() {
   renderSlotFilter();
   renderBookings();
   renderStandby();
+  renderEmailDesk();
   renderEmails();
   renderSheetStatus();
   renderStorage();
@@ -381,6 +393,7 @@ function renderBookingDrawer() {
   const rows = [
     ['Booking code', b.code], ['Type', TYPE_INFO[b.type].label], ['Room and time', whenLabel(b.slotId, b.roomId)],
     ['Amount', `${staffMoney(b.amount)} (${b.spots} spots)`], ['Reference no.', b.referenceNo], ['Email', b.email], ['Mobile', b.phone],
+    ['Photo publication consent', b.photoConsent === true ? 'Yes' : b.photoConsent === false ? 'No' : 'Not recorded'],
     ['Booked', new Date(b.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })],
   ];
   if (b.rejectReason) rows.push(['Reject reason', b.rejectReason]);
@@ -677,6 +690,225 @@ function syncWalkinRef() {
 
 /* ----------------------------------------------------------------- emails */
 
+function renderEmailDesk() {
+  if (!STAFF.data) return;
+  const d = STAFF.data;
+  const sender = d.mailMode === 'smtp' ? d.settings.mail.user : d.googleStatus && d.googleStatus.account ? d.googleStatus.account : 'your connected Gmail account';
+  $('#emailDeskStatus').replaceChildren(d.mailReady
+    ? h('p', { class: 'small muted', text: `Messages send from ${sender}.` })
+    : h('div', { class: 'setup-banner banner-info' }, h('p', null, h('strong', { text: 'Gmail is not connected. ' }), 'Messages can be previewed and saved, but won’t be sent until Gmail is connected in Settings.')));
+  const dates = [...new Set(d.slots.map((s) => s.date || ''))];
+  if (!dates.length) dates.push('');
+  A.emailDateIndex = Math.max(0, Math.min(A.emailDateIndex, dates.length - 1));
+  const date = dates[A.emailDateIndex] || '';
+  $('#emailDateLabel').textContent = dateTag(date);
+  $('#emailPrevDate').disabled = A.emailDateIndex === 0;
+  $('#emailNextDate').disabled = A.emailDateIndex >= dates.length - 1;
+
+  const sessions = [];
+  for (const slot of d.slots.filter((s) => (s.date || '') === date)) {
+    for (const room of d.rooms) {
+      const bookings = d.bookings.filter((b) => b.slotId === slot.id && b.roomId === room.id);
+      if (bookings.length) sessions.push({ slot, room, bookings });
+    }
+  }
+  if (!sessions.some((s) => A.emailSession && s.slot.id === A.emailSession.slotId && s.room.id === A.emailSession.roomId)) {
+    A.emailSession = sessions[0] ? { slotId: sessions[0].slot.id, roomId: sessions[0].room.id } : null;
+    A.emailSelectedIds = new Set(sessions[0] ? sessions[0].bookings.map((b) => b.id) : []);
+    A.composePreviewKey = null;
+  }
+  $('#emailSessions').replaceChildren(...(sessions.length ? sessions.map(({ slot, room, bookings }) => h('button', {
+    type: 'button',
+    class: `email-session${A.emailSession && A.emailSession.slotId === slot.id && A.emailSession.roomId === room.id ? ' is-active' : ''}`,
+    'aria-pressed': String(!!(A.emailSession && A.emailSession.slotId === slot.id && A.emailSession.roomId === room.id)),
+    onclick: () => chooseEmailSession(slot.id, room.id),
+  },
+  h('strong', { text: `${slotRange(slot.start, slot.end)} · ${room.name}` }),
+  h('span', { class: 'small muted', text: `${plural(bookings.length, 'booking')} · ${bookings.reduce((n, b) => n + b.players.length, 0)} players` })))
+    : [h('p', { class: 'empty', text: 'No bookings on this date yet.' })]));
+
+  const selected = A.emailSession && sessions.find((s) => s.slot.id === A.emailSession.slotId && s.room.id === A.emailSession.roomId);
+  if (!selected) {
+    $('#emailSessionTitle').textContent = 'Choose a booked room and time';
+    $('#emailRecipientCount').textContent = '';
+    $('#emailRecipients').replaceChildren(h('p', { class: 'empty', text: 'Choose a booked room/time above to see its booking contacts.' }));
+  } else {
+    const { slot, room, bookings } = selected;
+    A.emailSelectedIds = new Set([...A.emailSelectedIds].filter((id) => bookings.some((b) => b.id === id)));
+    $('#emailSessionTitle').textContent = `${dateTag(slot.date)} · ${slotRange(slot.start, slot.end)} · ${room.name}`;
+    $('#emailRecipientCount').textContent = `${A.emailSelectedIds.size} of ${bookings.length} selected`;
+    $('#emailRecipients').replaceChildren(...bookings.map((b) => {
+      const check = h('input', { type: 'checkbox', checked: A.emailSelectedIds.has(b.id), 'aria-label': `Select ${b.label}` });
+      check.addEventListener('change', () => {
+        if (check.checked) A.emailSelectedIds.add(b.id);
+        else A.emailSelectedIds.delete(b.id);
+        invalidateEmailPreview();
+        $('#emailRecipientCount').textContent = `${A.emailSelectedIds.size} of ${bookings.length} selected`;
+      });
+      const email = h('input', { type: 'email', required: true, maxlength: 120, value: b.email, 'aria-label': `Email for ${b.label}` });
+      const phone = h('input', { type: 'tel', required: true, maxlength: 30, value: b.phone, 'aria-label': `Mobile number for ${b.label}` });
+      const save = h('button', { type: 'button', class: 'btn btn-small', text: 'Save contact' });
+      save.addEventListener('click', () => updateContactFromDesk(b, email, phone, save));
+      return h('article', { class: 'email-recipient' },
+        h('label', { class: 'email-recipient-head' }, check,
+          h('span', null, h('strong', { text: b.label }), h('span', { class: 'small muted', text: `${b.payment} · ${plural(b.players.length, 'player')}` }))),
+        h('div', { class: 'email-recipient-contact' },
+          h('div', { class: 'field' }, h('label', null, 'Email'), email),
+          h('div', { class: 'field' }, h('label', null, 'Mobile number'), phone),
+          save));
+    }));
+  }
+  updateComposeButtonState();
+}
+
+function chooseEmailSession(slotId, roomId) {
+  const d = STAFF.data;
+  const bookings = d.bookings.filter((b) => b.slotId === slotId && b.roomId === roomId);
+  A.emailSession = { slotId, roomId };
+  A.emailSelectedIds = new Set(bookings.map((b) => b.id));
+  A.composePreviewKey = null;
+  renderEmailDesk();
+}
+
+function stepEmailDate(delta) {
+  const dates = [...new Set(STAFF.data.slots.map((s) => s.date || ''))];
+  const next = A.emailDateIndex + delta;
+  if (next < 0 || next >= dates.length) return;
+  A.emailDateIndex = next;
+  A.emailSession = null;
+  A.emailSelectedIds = new Set();
+  renderEmailDesk();
+}
+
+function selectEmailRecipients(all) {
+  const { bookings } = selectedEmailSession();
+  A.emailSelectedIds = new Set(all ? bookings.map((b) => b.id) : []);
+  A.composePreviewKey = null;
+  renderEmailDesk();
+}
+
+function selectedEmailSession() {
+  const d = STAFF.data;
+  if (!A.emailSession) return { slot: null, room: null, bookings: [] };
+  const slot = d.slots.find((s) => s.id === A.emailSession.slotId);
+  const room = d.rooms.find((r) => r.id === A.emailSession.roomId);
+  const bookings = d.bookings.filter((b) => b.slotId === A.emailSession.slotId && b.roomId === A.emailSession.roomId);
+  return { slot, room, bookings };
+}
+
+function applyEmailTemplate(kind) {
+  const preset = kind === 'cancellation'
+    ? {
+      subject: 'Cancellation: {{room}} — {{date}}',
+      body: 'Hi {{leader}},\n\nWe’re sorry, but your booking {{team}} for {{room}} on {{date}} at {{time}} has been canceled.\n\n[Add refund or next-step information here.]\n\nWe apologize for the inconvenience.',
+    }
+    : kind === 'schedule'
+      ? {
+        subject: 'Schedule change: {{room}} — {{date}}',
+        body: 'Hi {{leader}},\n\nThere has been a change to your booking {{team}} for {{room}} on {{date}} at {{time}}.\n\n[Explain the change and provide the new date/time or next steps.]\n\nWe apologize for the inconvenience.',
+      }
+      : { subject: '', body: '' };
+  $('#composeSubject').value = preset.subject;
+  $('#composeBody').value = preset.body;
+  invalidateEmailPreview();
+}
+
+function currentComposeKey() {
+  const { slot, room } = selectedEmailSession();
+  return JSON.stringify([
+    slot && slot.id, room && room.id, [...A.emailSelectedIds].sort(),
+    $('#composeSubject').value, $('#composeBody').value,
+  ]);
+}
+
+function updateComposeButtonState() {
+  const selected = A.emailSelectedIds.size > 0;
+  $('#sendGroupEmail').textContent = STAFF.data && STAFF.data.mailReady ? 'Send to selected' : 'Save email previews';
+  $('#previewGroupEmail').disabled = !A.emailSession || !selected;
+  $('#sendGroupEmail').disabled = !selected || !A.composePreviewKey || A.composePreviewKey !== currentComposeKey();
+}
+
+function invalidateEmailPreview() {
+  A.composePreviewKey = null;
+  updateComposeButtonState();
+  const info = $('#composePreviewInfo');
+  if (info) info.textContent = 'Preview is out of date. Preview again before sending.';
+}
+
+async function previewGroupEmail() {
+  const { slot, room } = selectedEmailSession();
+  if (!slot || !room || !A.emailSelectedIds.size) {
+    $('#composeError').textContent = 'Select at least one booking from a room and time first.';
+    $('#composeError').hidden = false;
+    return;
+  }
+  $('#composeError').hidden = true;
+  const btn = $('#previewGroupEmail');
+  btn.disabled = true;
+  try {
+    const payload = {
+      slotId: slot.id, roomId: room.id, bookingIds: [...A.emailSelectedIds],
+      subject: $('#composeSubject').value, message: $('#composeBody').value,
+    };
+    const result = await staffCall('/api/staff/contact-email/preview', { method: 'POST', body: payload });
+    $('#composePreview').srcdoc = result.html;
+    $('#composePreviewInfo').textContent = `Preview for ${result.previewTo}; ${plural(result.recipients.length, 'separate email')} will be prepared.`;
+    A.composePreviewKey = currentComposeKey();
+  } catch (err) {
+    $('#composeError').textContent = err.message;
+    $('#composeError').hidden = false;
+  } finally {
+    btn.disabled = false;
+    updateComposeButtonState();
+  }
+}
+
+async function sendGroupEmail() {
+  const { slot, room } = selectedEmailSession();
+  const count = A.emailSelectedIds.size;
+  if (!slot || !room || !count || A.composePreviewKey !== currentComposeKey()) return;
+  if (!window.confirm(`Send this email separately to ${plural(count, 'booking leader')} for ${dateTag(slot.date)}, ${slotRange(slot.start, slot.end)} · ${room.name}?`)) return;
+  const btn = $('#sendGroupEmail');
+  btn.disabled = true;
+  try {
+    const result = await staffCall('/api/staff/contact-email/send', {
+      method: 'POST',
+      body: {
+        slotId: slot.id, roomId: room.id, bookingIds: [...A.emailSelectedIds],
+        subject: $('#composeSubject').value, message: $('#composeBody').value,
+      },
+    });
+    const sent = result.results.filter((r) => r.status === 'sent').length;
+    const saved = result.results.filter((r) => r.status === 'saved').length;
+    const queued = result.results.filter((r) => r.status === 'queued').length;
+    setStaffData(result.data);
+    A.composePreviewKey = null;
+    $('#composePreviewInfo').textContent = `Processed ${result.results.length}: ${sent} sent, ${queued} queued, ${saved} saved for preview.`;
+    toast(STAFF.data.mailReady ? `${sent} sent · ${queued} queued · ${result.results.length - sent - queued} failed` : `${saved} email previews saved. Connect Gmail to send them.`);
+  } catch (err) {
+    $('#composeError').textContent = err.message;
+    $('#composeError').hidden = false;
+  } finally {
+    updateComposeButtonState();
+  }
+}
+
+async function updateContactFromDesk(booking, email, phone, button) {
+  if (!email.checkValidity()) { email.reportValidity(); return; }
+  if (!phone.checkValidity()) { phone.reportValidity(); return; }
+  button.disabled = true;
+  try {
+    const result = await staffCall(`/api/staff/bookings/${booking.id}/contact`, {
+      method: 'POST', body: { email: email.value, phone: phone.value },
+    });
+    setStaffData(result.data);
+    toast(result.ticketResent ? `Contact saved; a new QR ticket is being sent to ${email.value}.` : 'Booking contact details saved.');
+  } catch (err) {
+    toast(err.message, 'bad');
+    button.disabled = false;
+  }
+}
+
 function renderEmails() {
   const d = STAFF.data;
   const sender = d.mailMode === 'smtp' ? d.settings.mail.user : d.googleStatus && d.googleStatus.account ? d.googleStatus.account : 'the Google account that runs your connector';
@@ -684,7 +916,7 @@ function renderEmails() {
   $('#mailStatus').replaceChildren(d.mailReady
     ? h('p', { class: 'small muted', text: `Emails are sent from ${sender}.${left}` })
     : h('div', { class: 'setup-banner banner-info' }, h('p', null, h('strong', { text: 'Preview mode. ' }), 'Emails are saved here instead of being sent until you connect Google (Sheet + Gmail) in Settings.')));
-  const KIND = { received: 'Booking received', ticket: 'QR ticket', rejected: 'Payment rejected', 'leader-alert': 'Players missing', 'walkin-alert': 'Standby alert', test: 'Test' };
+  const KIND = { received: 'Booking received', ticket: 'QR ticket', rejected: 'Payment rejected', 'leader-alert': 'Players missing', 'start-reminder': 'Game starts soon', custom: 'Staff message', 'walkin-alert': 'Standby alert', test: 'Test' };
   renderMailActions();
   if (!d.emails.length) {
     $('#mailList').replaceChildren(h('p', { class: 'empty', text: 'No emails yet.' }));

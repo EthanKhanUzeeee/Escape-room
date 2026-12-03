@@ -770,6 +770,8 @@ function renderEmail(rec) {
   if (rec.kind === 'ticket') return renderTicket(b);
   if (rec.kind === 'rejected') return renderRejected(b);
   if (rec.kind === 'leader-alert') return renderLeaderAlert(b, slotById(x.slotId) || slotById(b.slotId), x.missing || []);
+  if (rec.kind === 'start-reminder') return renderStartReminder(b, slotById(x.slotId) || slotById(b.slotId));
+  if (rec.kind === 'custom') return renderCustomEmail(b, x);
   if (rec.kind === 'walkin-alert') return renderWalkinAlert(x.name || 'there', slotById(x.slotId), roomById(x.roomId));
   if (rec.kind === 'test') {
     return { subject: `Test email from ${db.settings.eventName}`, html: emailLayout('Email is working', '<p style="font-size:15px">Tickets and alerts will be sent from this address.</p>'), text: 'Email is working.', cidMap: {} };
@@ -906,6 +908,55 @@ ${button(ticketUrl(b), 'Open your QR ticket')}`);
   return { subject: `Starts at ${start}: ${missingNames.length} of your players aren't checked in`, html, text: `${missingNames.length} of your players haven't checked in. Come to the desk now.`, cidMap: {} };
 }
 
+function renderStartReminder(b, slot) {
+  const room = roomById(b.roomId);
+  const date = slot && slot.date ? dateLabel(slot.date) : dateLabel(db.settings.eventDate);
+  const time = slot ? rangeLabel(slot.start, slot.end) : 'soon';
+  const arrive = slot ? timeLabel(fromMin(slot.startMin - db.settings.arriveBefore)) : '';
+  const playerNames = b.players.map((p) => p.name).join(', ');
+  const rows = [
+    ['Date', date],
+    ['Room', room ? room.name : 'Escape room'],
+    ['Game time', time],
+    ['Please arrive by', arrive || '15 minutes before your game'],
+    ['Players', playerNames],
+    ['Venue', [db.settings.venue, db.settings.venueAddress].filter(Boolean).join(', ')],
+  ];
+  const html = emailLayout('Your escape room starts in 15 minutes', `
+<p style="margin:0 0 8px;font-size:15px;line-height:1.6">Hi ${esc(b.leaderName)}, this is a reminder for ${esc(bookingLabel(b))}.</p>
+${detailsTable(rows)}
+${button(ticketUrl(b), 'Open your QR ticket')}`);
+  return {
+    subject: `Reminder: ${room ? room.name : 'your escape room'} starts at ${slot ? timeLabel(slot.start) : 'soon'}`,
+    html,
+    text: `Reminder for ${bookingLabel(b)}: ${room ? room.name : 'your escape room'} starts ${date} at ${time}. Please arrive by ${arrive}. Players: ${playerNames}. Venue: ${db.settings.venue}. Ticket: ${ticketUrl(b)}`,
+    cidMap: {},
+  };
+}
+
+function personalizedEmailText(value, b) {
+  const slot = slotById(b.slotId);
+  const room = roomById(b.roomId);
+  const values = {
+    leader: b.leaderName,
+    team: bookingLabel(b),
+    date: dateLabel(slot ? slot.date : db.settings.eventDate),
+    time: slot ? rangeLabel(slot.start, slot.end) : 'To be confirmed',
+    room: room ? room.name : 'Escape room',
+    venue: db.settings.venue,
+  };
+  return String(value || '').replace(/\{\{\s*(leader|team|date|time|room|venue)\s*\}\}/gi, (_, key) => values[key.toLowerCase()] || '');
+}
+
+function renderCustomEmail(b, extra = {}) {
+  const subject = personalizedEmailText(extra.subject, b).trim();
+  const text = personalizedEmailText(extra.body, b).trim();
+  const html = emailLayout('A message from the event organizers', text.split(/\r?\n\s*\r?\n/).filter(Boolean)
+    .map((paragraph) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.6">${esc(paragraph).replace(/\n/g, '<br>')}</p>`)
+    .join(''));
+  return { subject, html, text, cidMap: {} };
+}
+
 function renderWalkinAlert(name, slot, room) {
   const roomName = room ? room.name : 'a room';
   const when = slot ? rangeLabel(slot.start, slot.end) : 'the current time';
@@ -919,11 +970,12 @@ const emailReceived = (b) => sendEmail('received', b.email, { bookingId: b.id })
 const emailTicket = (b) => sendEmail('ticket', b.email, { bookingId: b.id });
 const emailRejected = (b) => sendEmail('rejected', b.email, { bookingId: b.id });
 const emailLeaderAlert = (b, slot, missing) => sendEmail('leader-alert', b.email, { bookingId: b.id, extra: { slotId: slot.id, missing: missing.map((p) => p.name) } });
+const emailStartReminder = (b, slot) => sendEmail('start-reminder', b.email, { bookingId: b.id, extra: { slotId: slot.id } });
 const emailWalkinAlert = (w, slot, room) => sendEmail('walkin-alert', w.email, { extra: { name: w.name, slotId: slot.id, roomId: room.id } });
 
 /* -------------------------------------------------------------- sheet sync */
 
-const SHEET_HEADER = ['Date', 'Time', 'Room', 'Team', 'Player', 'Leader', 'Booking type', 'Booking code', 'Leader phone', 'Leader email', 'Payment', 'Checked in', 'Amount', 'Reference no.', 'Receipt'];
+const SHEET_HEADER = ['Date', 'Time', 'Room', 'Team', 'Player', 'Leader', 'Booking type', 'Booking code', 'Leader phone', 'Leader email', 'Payment', 'Checked in', 'Amount', 'Reference no.', 'Receipt', 'Photo publication consent'];
 
 function sheetCell(v) {
   const s = v == null ? '' : String(v);
@@ -943,7 +995,8 @@ function sheetRows() {
         k: [slotOrder[b.slotId] ?? 99, roomOrder[b.roomId] ?? 9, b.payment === 'rejected' ? 1 : 0, bookingLabel(b).toLowerCase(), b.createdAt, i],
         cells: [slot ? dateLabel(slot.date) : '', slot ? timeLabel(slot.start) : '', room ? room.name : '', bookingLabel(b), p.name, i === 0 ? 'Yes' : '', TYPE_LABEL[b.type], b.code, b.phone, b.email,
           { pending: 'To review', approved: 'Paid', rejected: 'Rejected' }[b.payment], p.inAt ? new Date(p.inAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: db.settings.timezone }) : '',
-          i === 0 ? b.amount : '', i === 0 ? b.referenceNo : '', i === 0 ? `${baseUrl()}/staff/receipt/${b.id}` : ''],
+          i === 0 ? b.amount : '', i === 0 ? b.referenceNo : '', i === 0 ? `${baseUrl()}/staff/receipt/${b.id}` : '',
+          i === 0 ? (b.photoConsent === true ? 'Yes' : b.photoConsent === false ? 'No' : 'Not recorded') : ''],
       });
     });
   }
@@ -952,7 +1005,7 @@ function sheetRows() {
     const room = roomById(w.placed.roomId);
     rows.push({
       k: [slotOrder[w.placed.slotId] ?? 99, roomOrder[w.placed.roomId] ?? 9, 0, 'zz walk-in', w.createdAt, 0],
-      cells: [slot ? dateLabel(slot.date) : '', slot ? timeLabel(slot.start) : '', room ? room.name : '', 'Walk-in (standby)', w.size > 1 ? `${w.name} +${w.size - 1}` : w.name, 'Yes', 'Walk-in', '', w.phone, w.email, `Paid at venue (${w.method})`, 'Yes', w.amountPaid, w.referenceNo || '', ''],
+      cells: [slot ? dateLabel(slot.date) : '', slot ? timeLabel(slot.start) : '', room ? room.name : '', 'Walk-in (standby)', w.size > 1 ? `${w.name} +${w.size - 1}` : w.name, 'Yes', 'Walk-in', '', w.phone, w.email, `Paid at venue (${w.method})`, 'Yes', w.amountPaid, w.referenceNo || '', '', ''],
     });
   }
   rows.sort((a, b) => {
@@ -1191,7 +1244,7 @@ async function handleBook(req, res) {
   const now = new Date().toISOString();
   const booking = {
     id, code, token: crypto.randomBytes(18).toString('base64url'),
-    type: b.type, slotId: slot.id, roomId: room.id, teamName, leaderName, email, phone, contact,
+    type: b.type, slotId: slot.id, roomId: room.id, teamName, leaderName, email, phone, contact, photoConsent: b.photoConsent === true,
     players: names.map((name) => ({ id: crypto.randomBytes(4).toString('hex'), name, inAt: null })),
     spots, amount: Math.round(spots * s.pricePerPlayer * 100) / 100,
     referenceNo, receiptFile: null, receiptType: receipt.type, receiptName: receipt.originalName,
@@ -1372,6 +1425,68 @@ function findBooking(id) {
   return b;
 }
 
+function validatedContact(body) {
+  const email = text(body.email, 120, { required: true, label: 'Email' }).toLowerCase();
+  if (!EMAIL_RE.test(email)) throw httpError(400, 'Enter a valid email address.');
+  const phone = text(body.phone, 30, { required: true, label: 'Mobile number' });
+  if (!PHONE_RE.test(phone)) throw httpError(400, 'Enter a valid mobile number.');
+  return { email, phone };
+}
+
+async function updateBookingContact(req, res, id) {
+  const b = findBooking(id);
+  const contact = validatedContact(await readJson(req));
+  Object.assign(b, contact, { updatedAt: new Date().toISOString() });
+  saveDb();
+  scheduleSync();
+  if (b.payment === 'approved') emailTicket(b).catch((e) => console.error(e));
+  json(res, 200, { data: staffData(), ticketResent: b.payment === 'approved' });
+}
+
+function emailTargetBookings(body) {
+  const slotId = text(body.slotId, 40, { required: true, label: 'Room and time' });
+  const roomId = text(body.roomId, 20, { required: true, label: 'Room' });
+  const ids = Array.isArray(body.bookingIds) ? [...new Set(body.bookingIds.map(String))] : [];
+  if (!ids.length || ids.length > 100) throw httpError(400, 'Select between 1 and 100 bookings.');
+  const bookings = ids.map((id) => findBooking(id));
+  if (bookings.some((b) => b.slotId !== slotId || b.roomId !== roomId)) {
+    throw httpError(400, 'Selected bookings must belong to the chosen room and time.');
+  }
+  return bookings;
+}
+
+function emailComposerFields(body) {
+  const subject = text(body.subject, 180, { required: true, label: 'Subject' });
+  const message = text(body.message, 5000, { required: true, multiline: true, label: 'Message' });
+  return { subject, message };
+}
+
+async function previewGroupEmail(req, res) {
+  const body = await readJson(req);
+  const bookings = emailTargetBookings(body);
+  const { subject, message } = emailComposerFields(body);
+  const preview = renderCustomEmail(bookings[0], { subject, body: message });
+  json(res, 200, {
+    subject: preview.subject,
+    html: preview.html,
+    text: preview.text,
+    previewTo: bookings[0].email,
+    recipients: bookings.map((b) => ({ id: b.id, name: bookingLabel(b), email: b.email })),
+  });
+}
+
+async function sendGroupEmail(req, res) {
+  const body = await readJson(req);
+  const bookings = emailTargetBookings(body);
+  const { subject, message } = emailComposerFields(body);
+  const results = [];
+  for (const b of bookings) {
+    const rec = await sendEmail('custom', b.email, { bookingId: b.id, extra: { subject, body: message } });
+    results.push({ to: rec.to, status: rec.status, error: rec.error || '' });
+  }
+  json(res, 200, { results, data: staffData() });
+}
+
 async function setPayment(req, res, id) {
   const b = findBooking(id);
   const body = await readJson(req);
@@ -1423,6 +1538,7 @@ async function moveBooking(req, res, id) {
   const room = roomById(body.roomId);
   if (!slot || !room) throw httpError(400, 'Pick a room and time.');
   if (slot.id === b.slotId && room.id === b.roomId) return json(res, 200, staffData());
+  if (isUnavailableSlot(slot)) throw httpError(409, 'This time slot is unavailable.');
   if (b.payment !== 'rejected') {
     const st = roomState(slot, room.id, b.id);
     const fits = b.type === 'group' ? st.onlineFree >= b.spots : st.onlineFree >= st.capacity;
@@ -1431,6 +1547,7 @@ async function moveBooking(req, res, id) {
   b.slotId = slot.id;
   b.roomId = room.id;
   b.flags.leaderAlerted = false;
+  b.flags.startReminderSent = false;
   b.updatedAt = new Date().toISOString();
   saveDb();
   scheduleSync();
@@ -2021,6 +2138,13 @@ async function gameAction(req, res, id, action) {
     need(g.status === 'running', g.status === 'paused' ? 'The game is already paused.' : endedMessage(g));
     g.pausedAt = new Date(now).toISOString();
     g.status = 'paused';
+  } else if (action === 'time-adjust') {
+    need(g.status === 'paused', 'Pause the game before adjusting its remaining time.');
+    if (body.delta !== 1 && body.delta !== -1) throw httpError(400, 'Time can only be adjusted by one second at a time.');
+    const played = playedMs(g, now);
+    const remaining = Math.max(0, g.limitMs - played);
+    g.limitMs = played + Math.max(0, remaining + body.delta * 1000);
+    g.editedAt = new Date(now).toISOString();
   } else if (action === 'resume') {
     need(g.status === 'paused', g.status === 'running' ? 'The game is already running.' : endedMessage(g));
     g.pausedMs += now - Date.parse(g.pausedAt);
@@ -2094,6 +2218,27 @@ function runAlerts() {
 }
 setInterval(runAlerts, 30 * 1000).unref();
 
+function runStartReminders() {
+  const now = nowInTz();
+  let changed = false;
+  const due = [];
+  for (const b of db.bookings) {
+    if (b.payment !== 'approved') continue;
+    b.flags ||= {};
+    if (b.flags.startReminderSent) continue;
+    const slot = slotById(b.slotId);
+    if (!slot || slot.date !== now.date) continue;
+    if (now.minutes < slot.startMin - 15 || now.minutes >= slot.startMin) continue;
+    b.flags.startReminderSent = true;
+    due.push({ booking: b, slot });
+    changed = true;
+  }
+  if (changed) saveDb();
+  for (const item of due) emailStartReminder(item.booking, item.slot).catch((e) => console.error(e));
+}
+setTimeout(runStartReminders, 1000).unref();
+setInterval(runStartReminders, 15 * 1000).unref();
+
 /* ------------------------------------------------------------------ routing */
 
 /** Send a JSON answer, after any change has reached Google Drive (waits at most 15 s; failed saves keep retrying). */
@@ -2140,12 +2285,14 @@ async function routeApi(req, res, p) {
       return json(res, 200, { ok: true });
     }
     if (m === 'GET' && p === '/api/staff/data') return json(res, 200, staffData());
+    if (m === 'POST' && p === '/api/staff/contact-email/preview') return previewGroupEmail(req, res);
+    if (m === 'POST' && p === '/api/staff/contact-email/send') return sendGroupEmail(req, res);
     if (m === 'GET' && p === '/api/staff/games') return jsonNow(res, 200, gamesData());
     if (m === 'POST' && p === '/api/staff/games') return startGame(req, res);
-    if ((mm = p.match(new RegExp(`^/api/staff/games/${ID}(/[a-z]+)?$`)))) {
+    if ((mm = p.match(new RegExp(`^/api/staff/games/${ID}(/[a-z-]+)?$`)))) {
       const [, id, sub] = mm;
       if (m === 'DELETE' && !sub) return deleteGame(res, id);
-      if (m === 'POST' && ['/pause', '/resume', '/stop', '/giveup', '/undo', '/clue', '/edit'].includes(sub)) return gameAction(req, res, id, sub.slice(1));
+      if (m === 'POST' && ['/pause', '/resume', '/stop', '/giveup', '/undo', '/clue', '/edit', '/time-adjust'].includes(sub)) return gameAction(req, res, id, sub.slice(1));
     }
     if (m === 'GET' && p === '/api/staff/export.csv') return exportCsv(res);
     if (m === 'PUT' && p === '/api/staff/settings') return updateSettings(req, res);
@@ -2174,6 +2321,7 @@ async function routeApi(req, res, p) {
       const [, id, sub] = mm;
       if (m === 'DELETE' && !sub) return deleteBooking(res, id);
       if (m === 'POST' && sub === '/payment') return setPayment(req, res, id);
+      if (m === 'POST' && sub === '/contact') return updateBookingContact(req, res, id);
       if (m === 'POST' && sub === '/checkin') return setCheckin(req, res, id);
       if (m === 'POST' && sub === '/move') return moveBooking(req, res, id);
       if (m === 'POST' && sub === '/resend') return resendEmail(res, id);
