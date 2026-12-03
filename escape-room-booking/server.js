@@ -1100,6 +1100,7 @@ function publicEvent() {
   const s = db.settings;
   const slots = allSlots();
   return {
+    today: nowInTz().date,
     settings: {
       eventName: s.eventName, tagline: s.tagline, hostName: s.hostName, contactInfo: s.contactInfo, venue: s.venue, venueAddress: s.venueAddress,
       mapUrl: s.mapUrl, description: s.description, eventDate: s.eventDate, eventEndDate: s.eventEndDate || s.eventDate, currency: s.currency, pricePerPlayer: s.pricePerPlayer,

@@ -2,7 +2,7 @@
 /* Public booking page: ticket type → room + time grid → two-step form. */
 
 const SAVED_KEY = 'escape-room:booking';
-const S = { ev: null, type: 'group', size: { group: 1, private: 2 }, pick: null, step: 1, submitting: false, activeDate: null };
+const S = { ev: null, type: 'group', size: { group: 1, private: 2 }, pick: null, step: 1, submitting: false, activeDate: null, followCurrentDate: true };
 const bookDialog = $('#bookDialog');
 const findDialog = $('#findDialog');
 let receipt;
@@ -190,7 +190,14 @@ function renderGrid() {
   const grid = $('#sched');
   const rooms = S.ev.rooms;
   const dates = [...new Set(S.ev.slots.map((slot) => slot.date || S.ev.settings.eventDate || ''))];
-  if (!dates.includes(S.activeDate)) S.activeDate = dates[0] ?? null;
+  if (S.followCurrentDate && dates.length) {
+    const today = S.ev.today || '';
+    S.activeDate = dates.includes(today)
+      ? today
+      : dates.find((date) => date >= today) || dates[dates.length - 1];
+  } else if (!dates.includes(S.activeDate)) {
+    S.activeDate = dates[0] ?? null;
+  }
   const dateIndex = dates.indexOf(S.activeDate);
   const dateLabel = S.activeDate
     ? parseDate(S.activeDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
@@ -296,6 +303,7 @@ function stepDate(amount) {
   const dates = [...new Set(S.ev.slots.map((slot) => slot.date || S.ev.settings.eventDate || ''))];
   const next = dates.indexOf(S.activeDate) + amount;
   if (next < 0 || next >= dates.length) return;
+  S.followCurrentDate = false;
   S.activeDate = dates[next];
   S.pick = null;
   renderGrid();
