@@ -230,12 +230,12 @@ function resultItem(b) {
 function renderStandby() {
   const spots = openSpotsNow();
   $('#spots').replaceChildren(...(spots.length
-    ? spots.map((o) => h('span', { class: 'open-spot', text: `${timeLabel(o.slot.start)} · ${o.room.name} · ${o.free} open` }))
+    ? spots.map((o) => h('span', { class: 'open-spot', text: `${dateTag(o.slot.date)} · ${timeLabel(o.slot.start)} · ${o.room.name} · ${o.free} open` }))
     : [h('p', { class: 'small muted', text: 'No open spots right now.' })]));
   const waiting = STAFF.data.walkins.filter((w) => w.status === 'waiting' || w.status === 'alerted');
   $('#waiting').replaceChildren(...(waiting.length ? waiting.map((w, i) => {
     const fits = spots.filter((o) => o.free >= w.size);
-    const sel = h('select', { 'aria-label': `Spot for ${w.name}` }, fits.length ? fits.map((o) => h('option', { value: `${o.slot.id}|${o.room.id}`, text: `${timeLabel(o.slot.start)} · ${o.room.name}` })) : [h('option', { value: '', text: 'No spot fits yet' })]);
+    const sel = h('select', { 'aria-label': `Spot for ${w.name}` }, fits.length ? fits.map((o) => h('option', { value: `${o.slot.id}|${o.room.id}`, text: `${dateTag(o.slot.date)} · ${timeLabel(o.slot.start)} · ${o.room.name}` })) : [h('option', { value: '', text: 'No spot fits yet' })]);
     sel.disabled = !fits.length;
     const pick = () => { const [slotId, roomId] = sel.value.split('|'); return { slotId, roomId }; };
     const act = async (action) => {

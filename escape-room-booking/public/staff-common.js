@@ -45,6 +45,10 @@ function whenLabel(slotId, roomId) {
   return `${s ? `${s.date ? `${dateLong(s.date)}, ` : ''}${slotRange(s.start, s.end)}` : 'Removed time'} · ${r ? r.name : 'Removed room'}`;
 }
 
+function dateTag(iso) {
+  return iso ? parseDate(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Date TBA';
+}
+
 function inTime(iso) {
   return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
@@ -156,5 +160,5 @@ function verdictFor(b) {
 }
 
 function standbyMessage(slot, room) {
-  return `Hi! A spot just opened in ${room.name} at ${timeLabel(slot.start)}. Please come to the check-in desk now to take it.`;
+  return `Hi! A spot just opened in ${room.name} on ${dateTag(slot.date)} at ${timeLabel(slot.start)}. Please come to the check-in desk now to take it.`;
 }

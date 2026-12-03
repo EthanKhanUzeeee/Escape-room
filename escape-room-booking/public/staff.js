@@ -574,7 +574,7 @@ function renderStandby() {
   const d = STAFF.data;
   const spots = openSpotsNow();
   $('#openSpots').replaceChildren(...(spots.length
-    ? spots.map((o) => h('button', { type: 'button', class: 'open-spot', onclick: () => openRoom(o.slot.id, o.room.id), text: `${timeLabel(o.slot.start)} · ${o.room.name} · ${o.free} open${o.released ? '' : ' (unbooked)'}` }))
+    ? spots.map((o) => h('button', { type: 'button', class: 'open-spot', onclick: () => openRoom(o.slot.id, o.room.id), text: `${dateTag(o.slot.date)} · ${timeLabel(o.slot.start)} · ${o.room.name} · ${o.free} open${o.released ? '' : ' (unbooked)'}` }))
     : [h('p', { class: 'small muted', text: d.now.phase === 'day' ? 'No open spots right now.' : 'Spots open up here on the event day, when check-in closes for each room.' })]));
   $('#wSize').max = String(d.settings.roomCapacity);
   if (!$('#wPaid').value) $('#wPaid').placeholder = String(d.settings.pricePerPlayer);
@@ -595,13 +595,13 @@ function renderStandby() {
     const pill = w.status === 'placed' ? h('span', { class: 'pill pill-placed', text: `Placed · ${whenLabel(w.placed.slotId, w.placed.roomId)}` })
       : w.status === 'refunded' ? h('span', { class: 'pill pill-refunded', text: 'Refunded' })
         : over ? h('span', { class: 'pill pill-due', text: 'Refund due' })
-          : w.status === 'alerted' ? h('span', { class: 'pill pill-alerted', text: `Alerted ${inTime(w.alertedAt)}` })
+          : w.status === 'alerted' ? h('span', { class: 'pill pill-alerted', text: `Alerted ${inTime(w.alertedAt)}${w.alertFor ? ` · ${whenLabel(w.alertFor.slotId, w.alertFor.roomId)}` : ''}` })
             : h('span', { class: 'pill pill-waiting', text: `Waiting · #${pos}` });
     const actions = [];
     if (active) {
       const fits = spots.filter((o) => o.free >= w.size);
       const sel = h('select', { 'aria-label': `Open spot for ${w.name}` }, fits.length
-        ? fits.map((o) => h('option', { value: `${o.slot.id}|${o.room.id}`, text: `${timeLabel(o.slot.start)} · ${o.room.name} (${o.free} open)` }))
+        ? fits.map((o) => h('option', { value: `${o.slot.id}|${o.room.id}`, text: `${dateTag(o.slot.date)} · ${timeLabel(o.slot.start)} · ${o.room.name} (${o.free} open)` }))
         : [h('option', { value: '', text: 'No open spot fits yet' })]);
       sel.disabled = !fits.length;
       const pick = () => { const [slotId, roomId] = sel.value.split('|'); return { slotId, roomId }; };

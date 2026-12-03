@@ -909,9 +909,10 @@ ${button(ticketUrl(b), 'Open your QR ticket')}`);
 function renderWalkinAlert(name, slot, room) {
   const roomName = room ? room.name : 'a room';
   const when = slot ? rangeLabel(slot.start, slot.end) : 'the current time';
+  const date = slot && slot.date ? `${dateLabel(slot.date)} · ` : '';
   const html = emailLayout('A spot just opened', `
-<p style="margin:0 0 8px;font-size:15px;line-height:1.6">Hi ${esc(name)}, a spot opened in <strong>${esc(roomName)}</strong> at ${esc(when)}. Come to the check-in desk right away to take it.</p>`);
-  return { subject: `A spot opened: ${roomName}, ${slot ? timeLabel(slot.start) : ''}`, html, text: `A spot opened in ${roomName} at ${when}. Come to the check-in desk now.`, cidMap: {} };
+<p style="margin:0 0 8px;font-size:15px;line-height:1.6">Hi ${esc(name)}, a spot opened in <strong>${esc(roomName)}</strong> on ${esc(date)}${esc(when)}. Come to the check-in desk right away to take it.</p>`);
+  return { subject: `A spot opened: ${roomName}, ${slot ? `${slot.date ? `${dateLabel(slot.date)} ` : ''}${timeLabel(slot.start)}` : ''}`, html, text: `A spot opened in ${roomName} on ${date}${when}. Come to the check-in desk now.`, cidMap: {} };
 }
 
 const emailReceived = (b) => sendEmail('received', b.email, { bookingId: b.id });
