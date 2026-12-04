@@ -630,10 +630,8 @@ function futureOpenSpots(data) {
   const today = data.now.date || '';
   const futureSlots = data.slots.filter((slot) => !slot.date || !today || slot.date >= today);
   const dates = [...new Set(futureSlots.map((slot) => slot.date || ''))].sort((a, b) => a.localeCompare(b));
-  const currentDaySlots = new Set(openSpotsNow().map((spot) => spot.slot.id));
   const spots = [];
   for (const slot of futureSlots) {
-    if (today && slot.date === today && !currentDaySlots.has(slot.id)) continue;
     for (const room of data.rooms) {
       const state = slot.rooms[room.id];
       if (state && state.doorFree > 0) spots.push({ slot, room, free: state.doorFree, released: state.released });

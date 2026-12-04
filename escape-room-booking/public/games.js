@@ -8,7 +8,7 @@
 const ROOM_KEY = 'escape-room:gm-room';
 const SOUNDBOARD_KEY = 'escape-room:gm-soundboard';
 const SOUNDBOARD_DB = 'escape-room:gm-audio';
-const SOUNDBOARD_TILES = 10;
+const SOUNDBOARD_TILES = 15;
 const MAX_SOUND_SECONDS = 50 * 60;
 const G = { data: null, sig: '', receivedAt: 0, roomId: null, slotId: null, lastAutoSlotId: null, lastCurrentTimeSlotId: undefined, pinned: false, busy: false, wake: null, deleteArmed: null, settling: 0, editing: null, remainingDraft: null };
 const SB = { roomId: null, tiles: [], players: new Map(), tileEls: [], playBtns: [], statusEls: [], playerEls: [], titleEls: [], elapsedEls: [], remainingEls: [], seekEls: [], loopBtns: [], settingsEls: [], dbPromise: null, memoryFiles: new Map() };
