@@ -9,7 +9,6 @@ const ROOM_KEY = 'escape-room:gm-room';
 const SOUNDBOARD_KEY = 'escape-room:gm-soundboard';
 const SOUNDBOARD_DB = 'escape-room:gm-audio';
 const SOUNDBOARD_TILES = 8;
-const MAX_SOUND_SECONDS = 50 * 60;
 const G = { data: null, sig: '', receivedAt: 0, roomId: null, slotId: null, lastAutoSlotId: null, lastCurrentTimeSlotId: undefined, pinned: false, busy: false, wake: null, deleteArmed: null, settling: 0, editing: null, remainingDraft: null };
 const SB = { roomId: null, tiles: [], players: new Map(), tileEls: new Map(), playBtns: new Map(), statusEls: new Map(), playerEls: new Map(), titleEls: new Map(), elapsedEls: new Map(), remainingEls: new Map(), seekEls: new Map(), loopBtns: new Map(), settingsEls: new Map(), dbPromise: null, memoryFiles: new Map() };
 
@@ -245,7 +244,7 @@ function renderSoundboard() {
       h('h2', { id: 'soundboardTitle', text: 'Soundboard' }),
       h('span', { class: 'gm-sound-room', text: roomById(SB.roomId)?.name || '' })),
     h('button', { type: 'button', class: 'btn btn-small btn-ghost', text: 'Stop all', onclick: stopAllSounds }));
-  const note = h('p', { class: 'gm-soundboard-note', text: 'Tap a tile to play or stop. Seek uploaded audio up to 50 minutes; YouTube clips can’t be scrubbed here. Sounds can overlap. Use ⋯ to edit.' });
+  const note = h('p', { class: 'gm-soundboard-note', text: 'Tap a tile to play or stop. Seek uploaded audio; YouTube clips can’t be scrubbed here. Sounds can overlap. Use ⋯ to edit.' });
   const grid = h('div', { class: 'gm-sound-grid' });
   SB.tiles.forEach((tile) => grid.append(createSoundTile(tile)));
   const add = h('button', {
@@ -267,7 +266,7 @@ function createSoundTile(tile) {
   const edit = h('button', { type: 'button', class: 'gm-sound-icon gm-sound-edit', text: '⋯', 'aria-label': `Options for ${tile.label || 'sound'}`, 'aria-expanded': 'false' });
   const elapsed = h('span', { class: 'gm-sound-time', text: '00:00' });
   const remaining = h('span', { class: 'gm-sound-time', text: '--:--' });
-  const seek = h('input', { type: 'range', min: '0', max: String(MAX_SOUND_SECONDS), step: '1', value: '0', class: 'gm-sound-seek', disabled: true, 'aria-label': `Seek ${tile.label || 'sound'}` });
+  const seek = h('input', { type: 'range', min: '0', max: '0', step: '1', value: '0', class: 'gm-sound-seek', disabled: true, 'aria-label': `Seek ${tile.label || 'sound'}` });
   const label = h('input', { type: 'text', maxlength: 24, value: tile.label, 'aria-label': 'Sound name', placeholder: 'Sound name' });
   const url = h('input', { type: 'url', maxlength: 500, value: tile.url, 'aria-label': 'YouTube link', placeholder: 'Paste YouTube link' });
   const fileLabel = h('label', { class: 'gm-sound-file-label' }, `Audio file ${tile.fileName ? `· ${tile.fileName}` : '· optional'}`);
@@ -336,12 +335,6 @@ function createSoundTile(tile) {
       return;
     }
     try {
-      const duration = await audioFileDuration(chosen);
-      if (duration > MAX_SOUND_SECONDS) {
-        toast('Audio files can be up to 50 minutes long.', 'bad');
-        file.value = '';
-        return;
-      }
       if (SB.roomId !== roomId || !SB.tiles.some((candidate) => candidate.id === id)) return;
       await putSoundFile(id, chosen, roomId);
       if (SB.roomId !== roomId) return;
@@ -430,31 +423,6 @@ function updateSoundOrderControls() {
   });
 }
 
-function audioFileDuration(file) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const audio = new Audio();
-    let settled = false;
-    const finish = (err, duration) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      audio.removeAttribute('src');
-      URL.revokeObjectURL(url);
-      if (err) reject(err);
-      else resolve(duration);
-    };
-    const timeout = setTimeout(() => finish(new Error('Could not read the audio duration.')), 15000);
-    audio.preload = 'metadata';
-    audio.addEventListener('loadedmetadata', () => {
-      if (!Number.isFinite(audio.duration)) finish(new Error('Could not read the audio duration.'));
-      else finish(null, audio.duration);
-    }, { once: true });
-    audio.addEventListener('error', () => finish(new Error('Could not read the audio duration.')), { once: true });
-    audio.src = url;
-  });
-}
-
 function tileHasSource(tile) {
   return !!tile.fileName || !!youtubeVideoId(tile.url);
 }
@@ -518,7 +486,7 @@ function updateSoundTime(id) {
     elapsedEl.textContent = '00:00';
     remainingEl.textContent = '--:--';
     seekEl.value = '0';
-    seekEl.max = String(MAX_SOUND_SECONDS);
+    seekEl.max = '0';
     seekEl.disabled = true;
     seekEl.style.setProperty('--seek-progress', '0%');
     return;
@@ -528,19 +496,19 @@ function updateSoundTime(id) {
     const duration = player.element.duration;
     elapsedEl.textContent = soundTime(current);
     remainingEl.textContent = Number.isFinite(duration) ? `-${soundTime(Math.max(0, duration - current))}` : '--:--';
-    seekEl.max = String(Math.min(MAX_SOUND_SECONDS, Number.isFinite(duration) ? duration : MAX_SOUND_SECONDS));
-    seekEl.value = String(Math.min(MAX_SOUND_SECONDS, current));
-    seekEl.disabled = !Number.isFinite(duration);
+    seekEl.max = String(Number.isFinite(duration) && duration >= 0 ? duration : 0);
+    seekEl.value = String(Number.isFinite(duration) ? Math.min(duration, current) : 0);
+    seekEl.disabled = !Number.isFinite(duration) || duration <= 0;
     const progress = Number.isFinite(duration) && duration > 0 ? Math.min(100, current / duration * 100) : 0;
     seekEl.style.setProperty('--seek-progress', `${progress}%`);
   } else {
     const elapsed = (Date.now() - player.startedAt) / 1000;
     elapsedEl.textContent = soundTime(elapsed);
     remainingEl.textContent = '--:--';
-    seekEl.max = String(MAX_SOUND_SECONDS);
-    seekEl.value = String(Math.min(MAX_SOUND_SECONDS, elapsed));
+    seekEl.max = '0';
+    seekEl.value = '0';
     seekEl.disabled = true;
-    seekEl.style.setProperty('--seek-progress', `${Math.min(100, elapsed / MAX_SOUND_SECONDS * 100)}%`);
+    seekEl.style.setProperty('--seek-progress', '0%');
   }
 }
 
@@ -568,14 +536,7 @@ async function toggleSound(id) {
       const player = { type: 'audio', element: audio, objectUrl };
       SB.players.set(id, player);
       audio.addEventListener('timeupdate', () => updateSoundTime(id));
-      audio.addEventListener('loadedmetadata', () => {
-        if (audio.duration > MAX_SOUND_SECONDS) {
-          stopSound(id);
-          toast('Audio files can be up to 50 minutes long.', 'bad');
-          return;
-        }
-        updateSoundTime(id);
-      });
+      audio.addEventListener('loadedmetadata', () => updateSoundTime(id));
       audio.addEventListener('ended', () => stopSound(id));
       audio.addEventListener('error', () => {
         stopSound(id);
