@@ -2147,7 +2147,7 @@ async function gameAction(req, res, id, action) {
     g.limitMs = played + Math.max(0, remaining + body.delta * 1000);
     g.editedAt = new Date(now).toISOString();
   } else if (action === 'time-set') {
-    need(g.status === 'paused', 'Pause the game before setting its remaining time.');
+    need(isLive(g), 'You can only set remaining time while a game is running or paused.');
     const m = String(body.remaining || '').trim().match(/^(\d{1,3}):([0-5]\d)$/);
     if (!m) throw httpError(400, 'Enter the remaining time as minutes:seconds, such as 22:00.');
     const remaining = (Number(m[1]) * 60 + Number(m[2])) * 1000;

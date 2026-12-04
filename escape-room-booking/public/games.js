@@ -478,49 +478,19 @@ function controls(cell, slot) {
   const url = (a) => `/api/staff/games/${g.id}/${a}`;
   if (g.status === 'running') {
     return h('div', { class: 'gm-controls' },
-      actionButton('Stop · team opened the exit', 'btn-primary gm-big gm-stop', () => act(url('stop'), {}, (d) => escapedToast(d, g.id))),
+      remainingTimeControl(g, url),
+      actionButton('Stop · team opened the exit', 'btn-primary gm-big gm-stop', () => { G.remainingDraft = null; return act(url('stop'), {}, (d) => escapedToast(d, g.id)); }),
       h('div', { class: 'gm-row' },
         actionButton('Pause', '', () => act(url('pause'), {}, 'Paused. The countdown is frozen.')),
-        actionButton('Gave up', 'btn-danger', () => giveUp(g))));
+        actionButton('Gave up', 'btn-danger', () => { G.remainingDraft = null; return giveUp(g); })));
   }
   if (g.status === 'paused') {
-    const remainingInput = h('input', {
-      id: 'remainingTimeInput',
-      type: 'text',
-      inputmode: 'numeric',
-      maxlength: 6,
-      placeholder: '22:00',
-      value: G.remainingDraft && G.remainingDraft.id === g.id
-        ? G.remainingDraft.value
-        : clock(Math.max(0, g.limitMs - g.playedMs)),
-      'aria-label': 'Remaining countdown time in minutes and seconds',
-    });
-    remainingInput.addEventListener('input', () => {
-      formatRemainingInput(remainingInput, false);
-      G.remainingDraft = { id: g.id, value: remainingInput.value };
-    });
-    remainingInput.addEventListener('blur', () => {
-      formatRemainingInput(remainingInput, true);
-      G.remainingDraft = { id: g.id, value: remainingInput.value };
-    });
     return h('div', { class: 'gm-controls' },
       h('div', { class: 'gm-time-adjust' },
         h('span', { class: 'small muted', text: `Remaining ${clock(Math.max(0, g.limitMs - g.playedMs))}` }),
         actionButton('− 1 sec', '', () => { G.remainingDraft = null; return act(url('time-adjust'), { delta: -1 }, 'Removed one second from the remaining time.'); }),
         actionButton('+ 1 sec', '', () => { G.remainingDraft = null; return act(url('time-adjust'), { delta: 1 }, 'Added one second to the remaining time.'); })),
-      h('div', { class: 'gm-time-entry' },
-        h('label', { for: 'remainingTimeInput', text: 'Set remaining time (MM:SS)' }),
-        remainingInput,
-        actionButton('Set time', 'btn-small', async () => {
-          const value = remainingInput.value.trim();
-          if (!/^\d{1,3}:[0-5]\d$/.test(value)) {
-            toast('Enter the remaining time as minutes:seconds, such as 22:00.', 'bad');
-            remainingInput.focus();
-            return;
-          }
-          const result = await act(url('time-set'), { remaining: value }, `Remaining time set to ${value}.`);
-          if (result) G.remainingDraft = null;
-        })),
+      remainingTimeControl(g, url),
       actionButton('Resume', 'btn-primary gm-big', () => { G.remainingDraft = null; return act(url('resume'), {}, 'Resumed.'); }),
       h('div', { class: 'gm-row' },
         actionButton('Stop · team opened the exit', 'gm-stop', () => { G.remainingDraft = null; return act(url('stop'), {}, (d) => escapedToast(d, g.id)); }),
@@ -531,6 +501,41 @@ function controls(cell, slot) {
       g.canUndo ? actionButton(g.status === 'escaped' ? 'Undo stop' : 'Undo gave up', '', () => act(url('undo'), {}, 'Undone. The countdown carries on.')) : null,
       actionButton('Edit result', '', () => openEdit(g, slot))),
     g.canUndo ? h('p', { class: 'small faint', text: 'Tapped by mistake? Undo puts the game back on the clock, counting the time since Start.' }) : null);
+}
+
+function remainingTimeControl(g, gameUrl) {
+  const remainingInput = h('input', {
+    id: 'remainingTimeInput',
+    type: 'text',
+    inputmode: 'numeric',
+    maxlength: 6,
+    placeholder: '12:00',
+    value: G.remainingDraft && G.remainingDraft.id === g.id
+      ? G.remainingDraft.value
+      : clock(Math.max(0, g.limitMs - playedNow(g))),
+    'aria-label': 'Remaining countdown time in minutes and seconds',
+  });
+  remainingInput.addEventListener('input', () => {
+    formatRemainingInput(remainingInput, false);
+    G.remainingDraft = { id: g.id, value: remainingInput.value };
+  });
+  remainingInput.addEventListener('blur', () => {
+    formatRemainingInput(remainingInput, true);
+    G.remainingDraft = { id: g.id, value: remainingInput.value };
+  });
+  return h('div', { class: 'gm-time-entry' },
+    h('label', { for: 'remainingTimeInput', text: 'Set remaining time (MM:SS)' }),
+    remainingInput,
+    actionButton('Set time', 'btn-small', async () => {
+      const value = remainingInput.value.trim();
+      if (!/^\d{1,3}:[0-5]\d$/.test(value)) {
+        toast('Enter the remaining time as minutes:seconds, such as 12:00.', 'bad');
+        remainingInput.focus();
+        return;
+      }
+      const result = await act(gameUrl('time-set'), { remaining: value }, `Remaining time set to ${value}.`);
+      if (result) G.remainingDraft = null;
+    }));
 }
 
 function formatRemainingInput(input, onBlur) {
