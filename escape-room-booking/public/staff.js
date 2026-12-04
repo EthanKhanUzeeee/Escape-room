@@ -366,7 +366,7 @@ function renderRoomDrawer() {
   }
   const waiting = d.walkins.filter((w) => (w.status === 'waiting' || w.status === 'alerted') && w.size <= st.doorFree);
   if (st.doorFree && waiting.length) {
-    const sel = h('select', { 'aria-label': 'Walk-in to place' }, waiting.map((w) => h('option', { value: w.id, text: `${w.name}${w.size > 1 ? ` (party of ${w.size})` : ''}` })));
+     const sel = h('select', { 'aria-label': 'Walk-in to place' }, waiting.map((w) => h('option', { value: w.id, text: `${w.teamName || w.name}${w.size > 1 ? ` (party of ${w.size})` : ''}` })));
     body.push(h('div', { class: 'contact-row' }, sel,
       h('button', { type: 'button', class: 'btn btn-small btn-primary', text: 'Give spot to walk-in', onclick: () => walkinAction(sel.value, 'place', { slotId, roomId }) })));
   }
@@ -378,7 +378,7 @@ function renderRoomDrawer() {
   }));
   for (const w of walks) {
     roster.append(h('section', { class: 'roster-item' },
-      h('header', null, h('div', null, h('strong', { text: w.name }), h('span', { class: 'small faint', text: ` · walk-in · ${plural(w.size, 'player')}` })), h('span', { class: 'pill pill-placed', text: 'Placed' })),
+       h('header', null, h('div', null, h('strong', { text: w.teamName || w.name }), h('span', { class: 'small faint', text: ` · walk-in · ${plural(w.size, 'player')}` })), h('span', { class: 'pill pill-placed', text: 'Placed' })),
       h('div', { class: 'contact-row' }, callText(w.phone, ''), h('button', { type: 'button', class: 'btn btn-small btn-ghost', text: 'Undo', onclick: () => walkinAction(w.id, 'unplace') }))));
   }
   body.push(roster);
@@ -679,13 +679,33 @@ function renderStandby() {
     } else if (w.status === 'placed') {
       actions.push(h('button', { type: 'button', class: 'btn btn-small btn-ghost', text: 'Undo placement', onclick: () => walkinAction(w.id, 'unplace') }));
     }
+    const editName = h('button', { type: 'button', class: 'btn btn-small btn-ghost', text: 'Edit name/team' });
+    const nameInput = h('input', { maxlength: '60', 'aria-label': 'Team name', placeholder: 'Optional; blank uses the walk-in name' });
+    nameInput.value = w.teamName || '';
+    const nameForm = h('form', { class: 'contact-row', hidden: true },
+      nameInput,
+      h('button', { type: 'submit', class: 'btn btn-small btn-primary', text: 'Save team name' }));
+    editName.addEventListener('click', () => { nameForm.hidden = !nameForm.hidden; if (!nameForm.hidden) nameInput.focus(); });
+    nameForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!nameForm.reportValidity()) return;
+      const save = nameForm.querySelector('button[type="submit"]');
+      save.disabled = true;
+      try {
+        setStaffData(await staffCall(`/api/staff/walkins/${w.id}/team-name`, { method: 'PUT', body: { teamName: nameInput.value } }));
+        toast('Team name updated, including previous game results.');
+      } catch (err) { toast(err.message, 'bad'); }
+      finally { save.disabled = false; }
+    });
+    actions.push(editName);
     actions.push(armedButton('Remove', 'Confirm remove', async () => {
       try { setStaffData(await staffCall(`/api/staff/walkins/${w.id}`, { method: 'DELETE' })); } catch (err) { toast(err.message, 'bad'); }
     }));
     return h('article', { class: 'wl' },
       h('header', null,
-        h('div', null, h('strong', { text: w.name }), h('span', { class: 'small faint', text: ` · ${plural(w.size, 'player')} · paid ${staffMoney(w.amountPaid)} ${w.method}${w.referenceNo ? ` · ref ${w.referenceNo}` : ''}${w.email ? ` · ${w.email}` : ''}` })),
+        h('div', null, h('strong', { text: w.teamName || w.name }), h('span', { class: 'small faint', text: `${w.teamName ? ` · ${w.name} · ` : ' · '}${plural(w.size, 'player')} · paid ${staffMoney(w.amountPaid)} ${w.method}${w.referenceNo ? ` · ref ${w.referenceNo}` : ''}${w.email ? ` · ${w.email}` : ''}` })),
         pill),
+      nameForm,
       h('div', { class: 'wl-actions' }, actions));
   }));
 }
@@ -726,8 +746,17 @@ function renderPlayerRequestReview() {
   const audit = (STAFF.data.modificationAudit || []).slice(0, 20);
   $('#modificationAudit').replaceChildren(
     h('div', { class: 'panel-head' }, h('h2', { text: 'Modification audit' })),
-    audit.length ? h('ul', { class: 'small' }, audit.map((entry) => h('li', { text: `${new Date(entry.at).toLocaleString()} · ${entry.action === 'staff-edited' ? 'Staff edited booking' : entry.action} · ${entry.action === 'staff-edited' ? `${(entry.previousPlayers || []).join(', ')} → ${entry.players.join(', ')}; team "${entry.previousTeamName || '—'}" → "${entry.teamName || '—'}"` : `${(entry.players || []).join(', ')} · ${staffMoney(entry.amount || 0)}${entry.reason ? ` · ${entry.reason}` : ''}`}` })))
+    audit.length ? h('ul', { class: 'small' }, audit.map((entry) => h('li', { text: auditSummary(entry) })))
       : h('p', { class: 'empty', text: 'No modification decisions recorded.' }));
+}
+
+function auditSummary(entry) {
+  const at = new Date(entry.at).toLocaleString();
+  if (entry.action === 'staff-edited') {
+    return `${at} · Staff edited booking · ${(entry.previousPlayers || []).join(', ')} → ${(entry.players || []).join(', ')}; team "${entry.previousTeamName || '—'}" → "${entry.teamName || '—'}"`;
+  }
+  if (entry.action === 'walkin-team-name-edited') return `${at} · Walk-in team name edited · "${entry.previousTeamName || '—'}" → "${entry.teamName || '—'}"`;
+  return `${at} · ${entry.action} · ${(entry.players || []).join(', ')} · ${staffMoney(entry.amount || 0)}${entry.reason ? ` · ${entry.reason}` : ''}`;
 }
 
 async function addExtraSlot(e) {

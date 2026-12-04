@@ -1894,6 +1894,29 @@ function findWalkin(id) {
   return w;
 }
 
+async function updateWalkinName(req, res, id) {
+  const w = findWalkin(id);
+  const body = await readJson(req);
+  const previousTeamName = w.teamName || '';
+  w.teamName = text(body.teamName, 60, { label: 'Team name' });
+  w.updatedAt = new Date().toISOString();
+  const label = walkinLabel(w);
+  for (const game of db.games) {
+    const team = (game.teams || []).find((t) => t.kind === 'walkin' && t.id === w.id);
+    if (!team) continue;
+    team.label = label;
+    game.label = game.teams.map((t) => t.label).join(' & ');
+  }
+  db.modificationAudit.unshift({
+    id: newId(), walkinId: w.id, action: 'walkin-team-name-edited',
+    previousTeamName, teamName: w.teamName, at: w.updatedAt, amount: 0,
+  });
+  if (db.modificationAudit.length > 2000) db.modificationAudit.length = 2000;
+  saveDb();
+  scheduleSync();
+  json(res, 200, staffData());
+}
+
 async function walkinAction(req, res, id, action) {
   const w = findWalkin(id);
   const body = action === 'refund' || action === 'unplace' ? {} : await readJson(req);
@@ -2199,7 +2222,7 @@ const gameFor = (slotId, roomId) => db.games.find((g) => g.slotId === slotId && 
 const isLive = (g) => g.status === 'running' || g.status === 'paused';
 // On the leaderboard a group goes by its team name; without one, a solo player by name and a group by its leader.
 const teamLabel = (b) => b.teamName || (b.players.length === 1 ? b.players[0].name : `${b.players[0].name}'s group`);
-const walkinLabel = (w) => (w.size === 1 ? w.name : `${w.name}'s group`);
+const walkinLabel = (w) => w.teamName || (w.size === 1 ? w.name : `${w.name}'s group`);
 
 /** Play time so far: wall time since Start, minus pauses, frozen while paused. */
 function playedMs(g, now = Date.now()) {
@@ -2612,9 +2635,10 @@ async function routeApi(req, res, p) {
     }
     if ((mm = p.match(new RegExp(`^/api/staff/player-requests/${ID}/review$`))) && m === 'POST') return reviewPlayerRequest(req, res, mm[1]);
     if ((mm = p.match(new RegExp(`^/api/staff/player-requests/${ID}/receipt$`))) && m === 'GET') return servePlayerRequestReceipt(res, mm[1]);
-    if ((mm = p.match(new RegExp(`^/api/staff/walkins/${ID}(/[a-z]+)?$`)))) {
+    if ((mm = p.match(new RegExp(`^/api/staff/walkins/${ID}(/[a-z-]+)?$`)))) {
       const [, id, sub] = mm;
       if (m === 'DELETE' && !sub) return deleteWalkin(res, id);
+      if (m === 'PUT' && sub === '/team-name') return updateWalkinName(req, res, id);
       if (m === 'POST' && ['/alert', '/place', '/unplace', '/refund'].includes(sub)) return walkinAction(req, res, id, sub.slice(1));
     }
   }
