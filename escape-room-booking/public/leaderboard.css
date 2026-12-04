@@ -69,19 +69,33 @@ body.tv.is-idle .tv-full { visibility: hidden; }
 .tone-lab .tv-dot { border: 0; border-radius: 0; background: var(--dot-off); clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%); }
 .tone-lab .tv-dot.is-used { background: var(--dot-on); }
 
-/* medals hang from their ribbon and swing */
+/* the top three wear themed crowns; the remaining ranks stay understated */
 .tv-badge { display: grid; place-items: center; }
 .tv-rank { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border: 0.13rem solid var(--muted); border-radius: 50%; color: var(--muted); font: 800 1.2rem/1 var(--meta-font); }
-.tv-medal { width: 3.4rem; height: auto; overflow: visible; transform-origin: 50% 0; filter: drop-shadow(0 0.25rem 0.3rem #0008); }
-.rank-1 .tv-medal { width: 4.2rem; }
-.tv-medal .strap-a { fill: var(--accent); }
-.tv-medal .strap-b { fill: color-mix(in srgb, var(--accent) 50%, #000); }
-.tv-medal .disc { stroke-width: 2; }
-.tv-medal .disc-ring { fill: none; stroke-width: 1.2; stroke-opacity: 0.7; }
-.tv-medal .disc-num { font: 800 16px/1 "Big Shoulders Display", sans-serif; }
-.medal-1 .disc { fill: #f2c94c; stroke: #9d7116; } .medal-1 .disc-ring { stroke: #fff1b8; } .medal-1 .disc-num { fill: #4f3504; }
-.medal-2 .disc { fill: #d6dadf; stroke: #7c848d; } .medal-2 .disc-ring { stroke: #fff; } .medal-2 .disc-num { fill: #2b3036; }
-.medal-3 .disc { fill: #d18a4e; stroke: #7a4720; } .medal-3 .disc-ring { stroke: #ffd2a8; } .medal-3 .disc-num { fill: #3a1d07; }
+.tv-crown { width: 3.5rem; height: auto; overflow: visible; transform-origin: 50% 15%; filter: drop-shadow(0 0.28rem 0.3rem #0009); }
+.rank-1 .tv-crown { width: 4.2rem; }
+.crown-shadow { fill: #0009; }
+.crown-body { stroke-width: 1.8; stroke-linejoin: round; }
+.crown-band { stroke-width: 1.5; }
+.crown-band-highlight { fill: none; stroke: #fff9; stroke-width: 1.2; stroke-linecap: round; }
+.crown-motif, .crown-motif-hex { fill: none; stroke: var(--crown-theme); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.crown-motif-disc { fill: var(--crown-theme); stroke: #fff9; stroke-width: 1; }
+.crown-jewel { fill: var(--crown-theme); stroke: #fff8; stroke-width: 0.8; }
+.crown-1 { --metal: #f2c94c; --metal-dark: #95630c; --metal-light: #fff1b8; }
+.crown-2 { --metal: #d9dee5; --metal-dark: #737d89; --metal-light: #fff; }
+.crown-3 { --metal: #d18a4e; --metal-dark: #76401c; --metal-light: #ffd4a9; }
+.tv-crown .crown-body { fill: var(--metal); stroke: var(--metal-dark); }
+.tv-crown .crown-shadow, .tv-crown .crown-band { fill: var(--metal-dark); }
+.tv-crown .crown-band { stroke: var(--metal-light); }
+.tone-house .tv-crown { --crown-theme: #7c241b; }
+.tone-museum .tv-crown { --crown-theme: #167b7a; }
+.tone-lab .tv-crown { --crown-theme: #8e171b; }
+.tone-house .tv-crown .crown-body { stroke-dasharray: 1.5 0.45; }
+.tone-museum .tv-crown .crown-body { stroke-width: 2.5; }
+.tone-lab .tv-crown .crown-band { stroke-dasharray: 2 1; }
+.tv-row.rank-2:not(.is-empty) .tv-badge, .tv-row.rank-3:not(.is-empty) .tv-badge { filter: drop-shadow(0 0 0.35rem color-mix(in srgb, var(--accent) 30%, transparent)); }
+.tv-row.rank-2:not(.is-empty) { box-shadow: inset 0.22rem 0 #aeb8c5, var(--row-shadow); }
+.tv-row.rank-3:not(.is-empty) { box-shadow: inset 0.22rem 0 #bd7540, var(--row-shadow); }
 
 .tv-row.is-empty { background: transparent; box-shadow: none; border: 0.0625rem dashed var(--muted); color: var(--muted); transform: none; }
 .tv-row.is-empty .tv-badge { opacity: 0.4; }
@@ -188,9 +202,9 @@ body.tv.is-idle .tv-full { visibility: hidden; }
   }
   .tone-lab .tv-row.rank-1 { animation: warn 2.4s ease-in-out infinite; }
   @keyframes warn { 50% { border-color: #4a0b0f; } }
-  .tv-row.rank-1 .tv-medal { animation: swing 3.4s ease-in-out infinite; }
-  .tv-row.rank-2 .tv-medal { animation: swing 3.9s ease-in-out -1s infinite; }
-  .tv-row.rank-3 .tv-medal { animation: swing 4.3s ease-in-out -2s infinite; }
+  .tv-row.rank-1 .tv-crown { animation: swing 3.4s ease-in-out infinite; }
+  .tv-row.rank-2 .tv-crown { animation: swing 3.9s ease-in-out -1s infinite; }
+  .tv-row.rank-3 .tv-crown { animation: swing 4.3s ease-in-out -2s infinite; }
   @keyframes swing { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
   .tv-live.is-low .tv-live-left { animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.45; } }

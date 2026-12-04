@@ -123,9 +123,9 @@ function roomColumn(r, i, fresh, d) {
     tone === 'lab' ? blood() : null);
 }
 
-/** 1st to 3rd get a medal on a ribbon in the room's colour that swings; 4th and below a plain number. */
-function badge(rank) {
-  if (rank > 3) return h('span', { class: 'tv-badge' }, h('span', { class: 'tv-rank', text: rank }));
+/** The top three get room-themed metal crowns; later places use a simple themed rank marker. */
+function badge(rank, tone, occupied = true) {
+  if (rank > 3 || !occupied) return h('span', { class: 'tv-badge' }, h('span', { class: 'tv-rank', text: rank }));
   const NS = 'http://www.w3.org/2000/svg';
   const el = (tag, attrs, text) => {
     const n = document.createElementNS(NS, tag);
@@ -133,21 +133,36 @@ function badge(rank) {
     if (text != null) n.textContent = text;
     return n;
   };
-  const svg = el('svg', { class: `tv-medal medal-${rank}`, viewBox: '0 0 40 50', 'aria-hidden': 'true' });
+  const svg = el('svg', { class: `tv-crown crown-${rank} crown-${tone}`, viewBox: '0 0 64 56', 'aria-hidden': 'true' });
+  const crownPath = {
+    house: 'M7 19 C13 20 15 29 21 29 L26 10 L32 22 L38 10 L43 29 C49 29 51 20 57 19 L52 45 H12 Z',
+    museum: 'M7 17 L19 29 L24 8 L32 22 L40 8 L45 29 L57 17 L52 45 H12 Z',
+    lab: 'M6 16 L18 29 L24 7 L32 25 L40 7 L46 29 L58 16 L51 45 H13 Z',
+  }[tone] || 'M7 18 L19 29 L25 9 L32 23 L39 9 L45 29 L57 18 L52 45 H12 Z';
   svg.append(
-    el('path', { class: 'strap-a', d: 'M7 0h10l8 23H15z' }),
-    el('path', { class: 'strap-b', d: 'M33 0H23l-8 23h10z' }),
-    el('circle', { class: 'disc', cx: 20, cy: 33.5, r: 14.5 }),
-    el('circle', { class: 'disc-ring', cx: 20, cy: 33.5, r: 10.5 }),
-    el('text', { class: 'disc-num', x: 20, y: 39.5, 'text-anchor': 'middle' }, String(rank)));
-  return h('span', { class: 'tv-badge', role: 'img', 'aria-label': `${PLACES[rank - 1]} place` }, svg);
+    el('path', { class: 'crown-shadow', d: crownPath, transform: 'translate(0 3)' }),
+    el('path', { class: 'crown-body', d: crownPath }),
+    el('path', { class: 'crown-band', d: 'M12 38 H52 L50 47 H14 Z' }),
+    el('path', { class: 'crown-band-highlight', d: 'M14 39 H50' }));
+  if (tone === 'house') {
+    svg.append(el('path', { class: 'crown-motif', d: 'M32 12 V22 M27 17 H37' }),
+      el('circle', { class: 'crown-jewel', cx: 19, cy: 31, r: 2 }),
+      el('circle', { class: 'crown-jewel', cx: 45, cy: 31, r: 2 }));
+  } else if (tone === 'museum') {
+    svg.append(el('circle', { class: 'crown-motif-disc', cx: 32, cy: 15, r: 5 }),
+      el('path', { class: 'crown-motif', d: 'M32 5 V7 M23 9 L25 11 M41 9 L39 11 M21 17 H24 M40 17 H43' }));
+  } else {
+    svg.append(el('path', { class: 'crown-motif-hex', d: 'M32 11 L37 14 V20 L32 23 L27 20 V14 Z' }),
+      el('path', { class: 'crown-motif', d: 'M32 14 V18 M32 20 V20.5' }));
+  }
+  return h('span', { class: 'tv-badge', role: 'img', 'aria-label': `${PLACES[rank - 1]} place, ${['gold', 'silver', 'bronze'][rank - 1]} ${tone} crown` }, svg);
 }
 
 const CONDITION = ['FINE', 'CAUTION', 'CAUTION', 'DANGER'];
 
 function entryRow(e, isNew, maxClues, tone) {
   return h('li', { class: `tv-row rank-${e.rank}${isNew ? ' is-new' : ''}` },
-    badge(e.rank),
+    badge(e.rank, tone),
     h('span', { class: 'tv-team', text: e.label }), // shared rooms: every team name, joined with &
     h('div', { class: 'tv-result' },
       h('span', { class: 'tv-time', text: mmss(e.escapeSec) }),
@@ -158,7 +173,7 @@ function entryRow(e, isNew, maxClues, tone) {
 
 function emptyRow(rank, tone) {
   return h('li', { class: `tv-row is-empty rank-${rank}` },
-    badge(rank),
+    badge(rank, tone, false),
     h('span', { class: 'tv-team', text: rank === 1 ? (EMPTY[tone] || 'Be the first to escape') : 'Open spot' }),
     h('div', { class: 'tv-result' }));
 }

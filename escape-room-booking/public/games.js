@@ -266,11 +266,11 @@ function createSoundTile(tile) {
   const edit = h('button', { type: 'button', class: 'gm-sound-icon gm-sound-edit', text: '⋯', 'aria-label': `Options for ${tile.label || 'sound'}`, 'aria-expanded': 'false' });
   const elapsed = h('span', { class: 'gm-sound-time', text: '00:00' });
   const remaining = h('span', { class: 'gm-sound-time', text: '--:--' });
-  const seek = h('input', { type: 'range', min: '0', max: '0', step: '1', value: '0', class: 'gm-sound-seek', disabled: true, 'aria-label': `Seek ${tile.label || 'sound'}` });
+  const seek = h('input', { type: 'range', min: '0', max: '0', step: 'any', value: '0', class: 'gm-sound-seek', disabled: true, 'aria-label': `Seek ${tile.label || 'sound'}` });
   const label = h('input', { type: 'text', maxlength: 24, value: tile.label, 'aria-label': 'Sound name', placeholder: 'Sound name' });
   const url = h('input', { type: 'url', maxlength: 500, value: tile.url, 'aria-label': 'YouTube link', placeholder: 'Paste YouTube link' });
   const fileLabel = h('label', { class: 'gm-sound-file-label' }, `Audio file ${tile.fileName ? `· ${tile.fileName}` : '· optional'}`);
-  const file = h('input', { type: 'file', accept: 'audio/*', 'aria-label': 'Choose audio file' });
+  const file = h('input', { type: 'file', accept: 'audio/*,video/quicktime,.mov', 'aria-label': 'Choose audio file or audio-only MOV' });
   const clear = h('button', { type: 'button', class: 'gm-sound-clear', text: 'Clear audio file' });
   const remove = h('button', { type: 'button', class: 'gm-sound-clear', text: 'Delete sound' });
   const moveUp = h('button', { type: 'button', class: 'gm-sound-clear', text: 'Move earlier' });
@@ -329,8 +329,8 @@ function createSoundTile(tile) {
     const chosen = file.files && file.files[0];
     if (!chosen) return;
     const roomId = SB.roomId;
-    if (!chosen.type.startsWith('audio/')) {
-      toast('Choose an audio file.', 'bad');
+    if (!isPlayableSoundUpload(chosen)) {
+      toast('Choose an audio file or an audio-only .mov file.', 'bad');
       file.value = '';
       return;
     }
@@ -425,6 +425,12 @@ function updateSoundOrderControls() {
 
 function tileHasSource(tile) {
   return !!tile.fileName || !!youtubeVideoId(tile.url);
+}
+
+function isPlayableSoundUpload(file) {
+  const type = String(file.type || '').toLowerCase();
+  const name = String(file.name || '').toLowerCase();
+  return type.startsWith('audio/') || (/\.(mov|qt)$/.test(name) && (!type || ['video/quicktime', 'application/quicktime', 'video/mp4'].includes(type)));
 }
 
 function youtubeVideoId(value) {
@@ -531,12 +537,16 @@ async function toggleSound(id) {
       if (SB.roomId !== roomId) return;
       if (!blob) throw new Error('Saved audio file not found. Please choose the file again.');
       const objectUrl = URL.createObjectURL(blob);
-      const audio = new Audio(objectUrl);
+    const audio = new Audio();
+    audio.preload = 'auto';
+    audio.src = objectUrl;
+    audio.currentTime = 0;
       audio.loop = !!tile.loop;
       const player = { type: 'audio', element: audio, objectUrl };
       SB.players.set(id, player);
       audio.addEventListener('timeupdate', () => updateSoundTime(id));
       audio.addEventListener('loadedmetadata', () => updateSoundTime(id));
+      audio.addEventListener('durationchange', () => updateSoundTime(id));
       audio.addEventListener('ended', () => stopSound(id));
       audio.addEventListener('error', () => {
         stopSound(id);
