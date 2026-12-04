@@ -638,9 +638,30 @@ function renderStandby() {
       h('button', { type: 'button', class: 'btn btn-small btn-danger', text: 'Remove extra time', onclick: () => removeExtraSlot(slot.extraId) }))))
     : [h('p', { class: 'small muted', text: 'No staff-only extra times added.' })]));
   const spots = openSpotsNow();
-  $('#openSpots').replaceChildren(...(spots.length
-    ? spots.map((o) => h('button', { type: 'button', class: 'open-spot', onclick: () => openRoom(o.slot.id, o.room.id), text: `${dateTag(o.slot.date)} · ${timeLabel(o.slot.start)} · ${o.room.name} · ${o.free} open${o.released ? '' : ' (unbooked)'}` }))
-    : [h('p', { class: 'small muted', text: d.now.phase === 'day' ? 'No open spots right now.' : 'Spots open up here on the event day, when check-in closes for each room.' })]));
+  if (!spots.length) {
+    $('#openSpots').replaceChildren(h('p', { class: 'small muted', text: d.now.phase === 'day' ? 'No open spots right now.' : 'Spots open up here on the event day, when check-in closes for each room.' }));
+  } else {
+    const byDate = new Map();
+    for (const spot of spots) {
+      const date = spot.slot.date || '';
+      if (!byDate.has(date)) byDate.set(date, []);
+      byDate.get(date).push(spot);
+    }
+    const dateSections = [...byDate.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, dateSpots]) => {
+        const buttons = dateSpots.map((o) => h('button', {
+          type: 'button',
+          class: 'open-spot',
+          onclick: () => openRoom(o.slot.id, o.room.id),
+          text: `${timeLabel(o.slot.start)} · ${o.room.name} · ${o.free} open${o.released ? '' : ' (unbooked)'}`,
+        }));
+        return h('section', { class: 'open-spot-date' },
+          h('h3', { class: 'open-spot-date-title', text: dateTag(date) }),
+          h('div', { class: 'open-spot-grid' }, buttons));
+      });
+    $('#openSpots').replaceChildren(...dateSections);
+  }
   $('#wSize').max = String(d.settings.roomCapacity);
   if (!$('#wPaid').value) $('#wPaid').placeholder = String(d.settings.pricePerPlayer);
 
