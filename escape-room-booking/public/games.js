@@ -436,6 +436,7 @@ function updateSoundTime(index) {
     SB.seekEls[index].value = '0';
     SB.seekEls[index].max = String(MAX_SOUND_SECONDS);
     SB.seekEls[index].disabled = true;
+    SB.seekEls[index].style.setProperty('--seek-progress', '0%');
     return;
   }
   if (player.type === 'audio') {
@@ -446,6 +447,8 @@ function updateSoundTime(index) {
     SB.seekEls[index].max = String(Math.min(MAX_SOUND_SECONDS, Number.isFinite(duration) ? duration : MAX_SOUND_SECONDS));
     SB.seekEls[index].value = String(Math.min(MAX_SOUND_SECONDS, current));
     SB.seekEls[index].disabled = !Number.isFinite(duration);
+    const progress = Number.isFinite(duration) && duration > 0 ? Math.min(100, current / duration * 100) : 0;
+    SB.seekEls[index].style.setProperty('--seek-progress', `${progress}%`);
   } else {
     const elapsed = (Date.now() - player.startedAt) / 1000;
     SB.elapsedEls[index].textContent = soundTime(elapsed);
@@ -453,6 +456,7 @@ function updateSoundTime(index) {
     SB.seekEls[index].max = String(MAX_SOUND_SECONDS);
     SB.seekEls[index].value = String(Math.min(MAX_SOUND_SECONDS, elapsed));
     SB.seekEls[index].disabled = true;
+    SB.seekEls[index].style.setProperty('--seek-progress', `${Math.min(100, elapsed / MAX_SOUND_SECONDS * 100)}%`);
   }
 }
 
