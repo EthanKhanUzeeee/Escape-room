@@ -224,6 +224,7 @@ function normalizeDb(raw) {
     rooms,
     bookings,
     walkins,
+    extraSlots: Array.isArray(raw.extraSlots) ? raw.extraSlots.filter((s) => s && typeof s.id === 'string' && DATE_RE.test(s.date) && /^\d{2}:\d{2}$/.test(s.start) && /^\d{2}:\d{2}$/.test(s.end)) : [],
     releases: raw.releases && typeof raw.releases === 'object' ? raw.releases : {},
     emails: Array.isArray(raw.emails) ? raw.emails : [],
     games: Array.isArray(raw.games) ? raw.games : [],
@@ -547,7 +548,12 @@ function allSlots(schedule = db.settings.schedule) {
   for (const date of eventDates()) for (let t = toMin(schedule.firstStart); t <= toMin(schedule.lastStart); t += schedule.every) {
     out.push({ id: `${date}-${fromMin(t).replace(':', '')}`, date, start: fromMin(t), end: fromMin(t + schedule.length), startMin: t, endMin: t + schedule.length });
   }
-  return out;
+  for (const slot of db.extraSlots || []) {
+    const startMin = toMin(slot.start);
+    const endMin = toMin(slot.end);
+    out.push({ id: `extra-${slot.id}`, extraId: slot.id, date: slot.date, start: slot.start, end: slot.end, startMin, endMin, extra: true });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.startMin - b.startMin);
 }
 const slotById = (id) => allSlots().find((s) => s.id === id);
 const roomById = (id) => db.rooms.find((r) => r.id === id);
@@ -1098,7 +1104,7 @@ function publicRoom(r) {
 
 function publicEvent() {
   const s = db.settings;
-  const slots = allSlots();
+  const slots = allSlots().filter((slot) => !slot.extra);
   return {
     today: nowInTz().date,
     settings: {
@@ -1204,6 +1210,7 @@ async function handleBook(req, res) {
   const slot = slotById(b.slotId);
   const room = roomById(b.roomId);
   if (!slot || !room) throw httpError(400, 'Pick a room and time first.', 'no_slot');
+  if (slot.extra) throw httpError(400, 'This staff-only time is not available for online booking.', 'no_slot');
 
   const cap = s.roomCapacity;
   const leaderName = text(b.leaderName, 80, { required: true, label: "Group leader's name" });
@@ -1538,6 +1545,7 @@ async function moveBooking(req, res, id) {
   const slot = slotById(body.slotId);
   const room = roomById(body.roomId);
   if (!slot || !room) throw httpError(400, 'Pick a room and time.');
+  if (slot.extra) throw httpError(409, 'Staff-only extra times are for walk-ins and cannot be used for bookings.');
   if (slot.id === b.slotId && room.id === b.roomId) return json(res, 200, staffData());
   if (isUnavailableSlot(slot)) throw httpError(409, 'This time slot is unavailable.');
   if (b.payment !== 'rejected') {
@@ -1629,6 +1637,42 @@ async function addWalkin(req, res) {
   db.walkins.push(w);
   saveDb();
   json(res, 201, staffData());
+}
+
+async function addExtraSlot(req, res) {
+  const body = await readJson(req);
+  const date = text(body.date, 10, { required: true, label: 'Date' });
+  const start = text(body.start, 5, { required: true, label: 'Start time' });
+  const end = text(body.end, 5, { required: true, label: 'End time' });
+  const parsedDate = DATE_RE.test(date) ? new Date(`${date}T00:00:00Z`) : null;
+  if (!parsedDate || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
+    throw httpError(400, 'Pick a valid date.');
+  }
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end)) {
+    throw httpError(400, 'Enter valid start and end times.');
+  }
+  const startMin = toMin(start);
+  const endMin = toMin(end);
+  if (endMin <= startMin) throw httpError(400, 'The end time must be after the start time.');
+  if (endMin - startMin > 180) throw httpError(400, 'An extra time slot can be at most 3 hours long.');
+  const overlap = allSlots().find((slot) => slot.date === date && startMin < slot.endMin && endMin > slot.startMin);
+  if (overlap) throw httpError(409, `This overlaps ${rangeLabel(overlap.start, overlap.end)} on ${dateLabel(date)}.`);
+  db.extraSlots.push({ id: newId(), date, start, end });
+  saveDb();
+  json(res, 201, staffData());
+}
+
+function deleteExtraSlot(res, id) {
+  const index = db.extraSlots.findIndex((slot) => slot.id === id);
+  if (index < 0) throw httpError(404, 'That extra time slot no longer exists.');
+  const slotId = `extra-${id}`;
+  const occupied = db.bookings.some((b) => b.slotId === slotId)
+    || db.walkins.some((w) => w.placed && w.placed.slotId === slotId)
+    || db.games.some((g) => g.slotId === slotId);
+  if (occupied) throw httpError(409, 'This time slot already has a booking, walk-in, or game. Remove those first.');
+  db.extraSlots.splice(index, 1);
+  saveDb();
+  json(res, 200, staffData());
 }
 
 function findWalkin(id) {
@@ -2293,6 +2337,8 @@ async function routeApi(req, res, p) {
       return json(res, 200, { ok: true });
     }
     if (m === 'GET' && p === '/api/staff/data') return json(res, 200, staffData());
+    if (m === 'POST' && p === '/api/staff/extra-slots') return addExtraSlot(req, res);
+    if ((mm = p.match(new RegExp(`^/api/staff/extra-slots/${ID}$`))) && m === 'DELETE') return deleteExtraSlot(res, mm[1]);
     if (m === 'POST' && p === '/api/staff/contact-email/preview') return previewGroupEmail(req, res);
     if (m === 'POST' && p === '/api/staff/contact-email/send') return sendGroupEmail(req, res);
     if (m === 'GET' && p === '/api/staff/games') return jsonNow(res, 200, gamesData());

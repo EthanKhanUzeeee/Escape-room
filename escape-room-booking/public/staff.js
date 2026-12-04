@@ -101,6 +101,7 @@ function bind() {
   $('#syncNow').addEventListener('click', syncNow);
   $('#testGoogle').addEventListener('click', testGoogle);
   $('#walkinForm').addEventListener('submit', addWalkin);
+  $('#extraSlotForm').addEventListener('submit', addExtraSlot);
   $('#wMethod').addEventListener('change', syncWalkinRef);
   syncWalkinRef();
   $('#settingsForm').addEventListener('submit', saveSettings);
@@ -585,6 +586,15 @@ async function syncNow() {
 
 function renderStandby() {
   const d = STAFF.data;
+  if (!$('#extraSlotDate').value && d.now.date) $('#extraSlotDate').value = d.now.date;
+  const extraSlots = d.slots.filter((slot) => slot.extra);
+  $('#extraSlotList').replaceChildren(...(extraSlots.length ? extraSlots.map((slot) => h('article', { class: 'wl' },
+    h('header', null,
+      h('strong', { text: `${dateTag(slot.date)} · ${slotRange(slot.start, slot.end)}` }),
+      h('span', { class: 'pill pill-waiting', text: 'Staff-only extra time' })),
+    h('div', { class: 'wl-actions' },
+      h('button', { type: 'button', class: 'btn btn-small btn-danger', text: 'Remove extra time', onclick: () => removeExtraSlot(slot.extraId) }))))
+    : [h('p', { class: 'small muted', text: 'No staff-only extra times added.' })]));
   const spots = openSpotsNow();
   $('#openSpots').replaceChildren(...(spots.length
     ? spots.map((o) => h('button', { type: 'button', class: 'open-spot', onclick: () => openRoom(o.slot.id, o.room.id), text: `${dateTag(o.slot.date)} · ${timeLabel(o.slot.start)} · ${o.room.name} · ${o.free} open${o.released ? '' : ' (unbooked)'}` }))
@@ -636,6 +646,35 @@ function renderStandby() {
         pill),
       h('div', { class: 'wl-actions' }, actions));
   }));
+}
+
+async function addExtraSlot(e) {
+  e.preventDefault();
+  const date = $('#extraSlotDate');
+  const start = $('#extraSlotStart');
+  const end = $('#extraSlotEnd');
+  for (const field of [date, start, end]) {
+    if (!field.checkValidity()) { field.reportValidity(); return; }
+  }
+  try {
+    setStaffData(await staffCall('/api/staff/extra-slots', {
+      method: 'POST',
+      body: { date: date.value, start: start.value, end: end.value },
+    }));
+    toast(`Added staff-only time: ${dateTag(date.value)} · ${slotRange(start.value, end.value)}.`);
+  } catch (err) {
+    toast(err.message, 'bad');
+  }
+}
+
+async function removeExtraSlot(id) {
+  if (!window.confirm('Remove this staff-only time? It can only be removed if no walk-ins or games are assigned to it.')) return;
+  try {
+    setStaffData(await staffCall(`/api/staff/extra-slots/${id}`, { method: 'DELETE' }));
+    toast('Extra time removed.');
+  } catch (err) {
+    toast(err.message, 'bad');
+  }
 }
 
 function armedButton(label, confirmLabel, action) {

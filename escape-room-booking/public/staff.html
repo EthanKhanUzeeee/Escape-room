@@ -99,6 +99,17 @@
 
     <!-- Standby -->
     <section id="tab-standby" class="stack" role="tabpanel" hidden>
+      <form class="panel" id="extraSlotForm" novalidate>
+        <div class="panel-head"><h2>Add a staff-only time</h2><span class="small faint">For extra walk-in sessions; this time won’t appear on the public booking page.</span></div>
+        <div class="gen-form">
+          <div class="field"><label for="extraSlotDate">Date</label><input id="extraSlotDate" type="date" value="2026-12-04" required></div>
+          <div class="field"><label for="extraSlotStart">Starts</label><input id="extraSlotStart" type="time" value="18:00" required></div>
+          <div class="field"><label for="extraSlotEnd">Ends</label><input id="extraSlotEnd" type="time" value="19:00" required></div>
+        </div>
+        <p class="hint">After adding the time, use “Add a walk-in” below to enter names, party size, amount paid, and payment details. The game timer uses the normal configured game length.</p>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">Add extra time</button></div>
+      </form>
+      <div class="wl-list" id="extraSlotList"></div>
       <div class="panel">
         <div class="panel-head"><h2>Open spots right now</h2><span class="small faint">Rooms whose check-in has closed, plus spots nobody booked</span></div>
         <div class="open-spots" id="openSpots"></div>
