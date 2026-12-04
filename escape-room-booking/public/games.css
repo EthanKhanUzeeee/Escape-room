@@ -154,11 +154,13 @@ body.gm { min-height: 100dvh; background: var(--bg); }
   .gm-soundboard { height: calc(100dvh - 100px); max-height: calc(100dvh - 100px); overflow: hidden; }
   .gm-sound-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-rows: 122px;
+    grid-auto-rows: max-content;
     gap: 12px;
     flex: 1 1 auto;
     min-height: 0;
+    min-width: 0;
     overflow-y: auto;
+    overflow-x: hidden;
     padding-right: 5px;
     scrollbar-width: thin;
     scrollbar-color: #786c80 #242227;
@@ -166,31 +168,91 @@ body.gm { min-height: 100dvh; background: var(--bg); }
   .gm-sound-grid::-webkit-scrollbar { width: 8px; }
   .gm-sound-grid::-webkit-scrollbar-track { border-radius: 99px; background: #242227; }
   .gm-sound-grid::-webkit-scrollbar-thumb { border: 2px solid #242227; border-radius: 99px; background: #786c80; }
-  .gm-sound-tile { width: 100%; height: 122px; min-height: 122px; max-height: 122px; aspect-ratio: auto; padding: 10px 12px; gap: 7px; }
-  .gm-sound-tile.is-editing { aspect-ratio: auto; }
+  .gm-sound-tile { width: 100%; height: auto; min-height: 0; max-height: none; aspect-ratio: 1 / 1; padding: 10px 12px; gap: 7px; }
+  .gm-sound-tile.is-editing { aspect-ratio: 1 / 1; }
   .gm-sound-toolbar { gap: 2px; }
   .gm-sound-icon, .gm-sound-source { width: 20px; height: 24px; font-size: 15px; }
   .gm-sound-edit { font-size: 20px; }
   .gm-sound-title { min-width: 0; font-size: clamp(11px, 1vw, 15px); }
   .gm-sound-times { gap: 4px; font-size: 10px; }
-  .gm-sound-seek { margin-top: -6px; }
+  .gm-sound-seek { margin-top: 2px; }
 }
+.gm-sound-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; min-width: 0; }
+.gm-sound-tile {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-self: start;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 1 / 1;
+  padding: clamp(8px, 1vw, 14px);
+  gap: 8px;
+  overflow: hidden;
+  border-radius: 16px;
+}
+.gm-sound-tile.is-editing { aspect-ratio: 1 / 1; }
+.gm-sound-toolbar { min-width: 0; gap: 4px; }
+.gm-sound-icon, .gm-sound-source { width: clamp(23px, 2.2vw, 30px); height: clamp(23px, 2.2vw, 30px); }
+.gm-sound-title {
+  display: -webkit-box;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  align-self: stretch;
+  place-self: center;
+  font-size: clamp(13px, 1.35vw, 19px);
+  line-height: 1.25;
+}
+.gm-sound-progress { min-width: 0; align-self: end; }
+.gm-sound-times { gap: 4px; font-size: clamp(9px, .85vw, 12px); }
+.gm-sound-seek { height: 20px; margin: 0; }
+.gm-sound-settings[hidden] { display: none; }
+.gm-sound-settings { background: #242227; }
+.gm-sound-order { display: flex; gap: 12px; }
+.gm-sound-clear:disabled { opacity: .4; cursor: not-allowed; }
+.gm-sound-add {
+  align-self: start;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 1 / 1;
+  padding: 12px;
+  border: 2px dashed #71687a;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 2%);
+  color: #c9c1d0;
+  font: 600 13px/1.2 var(--font-body);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+.gm-sound-add:hover, .gm-sound-add:focus-visible {
+  border-color: #a99ab8;
+  background: rgb(255 255 255 / 5%);
+  color: #fff;
+}
+.gm-sound-add > span:first-child { font-size: 30px; font-weight: 400; line-height: 1; }
 @media (max-width: 1023px) {
   .gm-soundboard { order: 2; }
   .gm-card { order: 1; }
   .gm-day { order: 3; }
-  .gm-sound-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .gm-sound-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); max-height: min(70vh, 720px); overflow-x: hidden; overflow-y: auto; }
 }
 @media (max-width: 680px) {
   .gm-sound-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-  .gm-sound-tile { min-height: 160px; padding: 12px; gap: 10px; }
+  .gm-sound-tile { padding: 9px; gap: 6px; }
   .gm-soundboard { padding: 14px; }
-  .gm-sound-title { font-size: 16px; }
-  .gm-sound-times { font-size: 12px; }
+  .gm-sound-title { font-size: clamp(12px, 4vw, 16px); }
+  .gm-sound-times { font-size: 10px; }
 }
 @media (max-width: 360px) {
   .gm-sound-grid { grid-template-columns: minmax(0, 1fr); }
-  .gm-sound-tile { min-height: 190px; }
+  .gm-sound-tile { width: min(100%, 220px); justify-self: center; }
+  .gm-sound-add { width: min(100%, 220px); justify-self: center; }
 }
 .gm-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .gm-slot { margin-top: 4px; font: 800 30px/1 var(--font-display); letter-spacing: 0.01em; }

@@ -8,10 +8,10 @@
 const ROOM_KEY = 'escape-room:gm-room';
 const SOUNDBOARD_KEY = 'escape-room:gm-soundboard';
 const SOUNDBOARD_DB = 'escape-room:gm-audio';
-const SOUNDBOARD_TILES = 24;
+const SOUNDBOARD_TILES = 8;
 const MAX_SOUND_SECONDS = 50 * 60;
 const G = { data: null, sig: '', receivedAt: 0, roomId: null, slotId: null, lastAutoSlotId: null, lastCurrentTimeSlotId: undefined, pinned: false, busy: false, wake: null, deleteArmed: null, settling: 0, editing: null, remainingDraft: null };
-const SB = { roomId: null, tiles: [], players: new Map(), tileEls: [], playBtns: [], statusEls: [], playerEls: [], titleEls: [], elapsedEls: [], remainingEls: [], seekEls: [], loopBtns: [], settingsEls: [], dbPromise: null, memoryFiles: new Map() };
+const SB = { roomId: null, tiles: [], players: new Map(), tileEls: new Map(), playBtns: new Map(), statusEls: new Map(), playerEls: new Map(), titleEls: new Map(), elapsedEls: new Map(), remainingEls: new Map(), seekEls: new Map(), loopBtns: new Map(), settingsEls: new Map(), dbPromise: null, memoryFiles: new Map() };
 
 bind();
 boot();
@@ -179,28 +179,31 @@ async function loadRoomSoundboard(roomId) {
   const savedRoom = storageGet(soundboardKey(roomId));
   const legacy = savedRoom ? null : storageGet(SOUNDBOARD_KEY);
   const saved = savedRoom || legacy;
-  SB.tiles = Array.from({ length: SOUNDBOARD_TILES }, (_, i) => {
-    const tile = saved && saved[i] && typeof saved[i] === 'object' ? saved[i] : {};
-    return {
-      label: typeof tile.label === 'string' ? tile.label.slice(0, 24) : `Sound ${i + 1}`,
-      url: typeof tile.url === 'string' ? tile.url.slice(0, 500) : '',
-      fileName: typeof tile.fileName === 'string' ? tile.fileName.slice(0, 120) : '',
-      loop: tile.loop === true,
-    };
-  });
+  const savedTiles = Array.isArray(saved) ? saved : [];
+  const usedIds = new Set();
+  SB.tiles = (savedTiles.length ? savedTiles : Array.from({ length: SOUNDBOARD_TILES }, () => ({})))
+    .filter((tile) => tile && typeof tile === 'object')
+    .map((tile, index) => {
+      let id = typeof tile.id === 'string' && tile.id ? tile.id : soundPadId();
+      while (usedIds.has(id)) id = soundPadId();
+      usedIds.add(id);
+      return {
+        id,
+        label: typeof tile.label === 'string' ? tile.label.slice(0, 24) : `Sound ${index + 1}`,
+        url: typeof tile.url === 'string' ? tile.url.slice(0, 500) : '',
+        fileName: typeof tile.fileName === 'string' ? tile.fileName.slice(0, 120) : '',
+        loop: tile.loop === true,
+      };
+    });
+  if (!SB.tiles.length) SB.tiles = Array.from({ length: SOUNDBOARD_TILES }, (_, i) => newSoundTile(i));
   // Preserve the old shared board as the starting point for each room, then let rooms diverge independently.
-  if (!savedRoom) storageSet(soundboardKey(roomId), SB.tiles);
+  saveSoundboard();
   renderSoundboard();
   SB.tiles.forEach((tile, index) => {
     if (!tile.fileName) return;
-    getSoundFile(index, roomId).then(async (blob) => {
-      let file = blob;
-      if (!file && !savedRoom) {
-        file = await getSoundFile(index, 'legacy');
-        if (file) await putSoundFile(index, file, roomId);
-      }
-      if (file && SB.roomId === roomId) SB.memoryFiles.set(index, file);
-    }).catch(() => {});
+    migrateSoundFile(tile, index, roomId, !savedRoom)
+      .then((blob) => { if (blob && SB.roomId === roomId) SB.memoryFiles.set(tile.id, blob); })
+      .catch(() => {});
   });
 }
 
@@ -208,18 +211,34 @@ function saveSoundboard() {
   if (SB.roomId) storageSet(soundboardKey(SB.roomId), SB.tiles);
 }
 
+function soundPadId() {
+  return globalThis.crypto?.randomUUID?.() || `pad-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function newSoundTile(index) {
+  return { id: soundPadId(), label: `Sound ${index + 1}`, url: '', fileName: '', loop: false };
+}
+
+async function migrateSoundFile(tile, index, roomId, mayUseLegacy) {
+  let file = await getSoundFile(tile.id, roomId);
+  if (!file) file = await getSoundFile(index, roomId);
+  if (!file && mayUseLegacy) file = await getSoundFile(index, 'legacy');
+  if (file) await putSoundFile(tile.id, file, roomId);
+  return file;
+}
+
 function renderSoundboard() {
   const host = $('#soundboard');
-  SB.tileEls = [];
-  SB.playBtns = [];
-  SB.statusEls = [];
-  SB.playerEls = [];
-  SB.titleEls = [];
-  SB.elapsedEls = [];
-  SB.remainingEls = [];
-  SB.seekEls = [];
-  SB.loopBtns = [];
-  SB.settingsEls = [];
+  SB.tileEls = new Map();
+  SB.playBtns = new Map();
+  SB.statusEls = new Map();
+  SB.playerEls = new Map();
+  SB.titleEls = new Map();
+  SB.elapsedEls = new Map();
+  SB.remainingEls = new Map();
+  SB.seekEls = new Map();
+  SB.loopBtns = new Map();
+  SB.settingsEls = new Map();
 
   const title = h('div', { class: 'gm-soundboard-head' },
     h('div', null,
@@ -228,130 +247,187 @@ function renderSoundboard() {
     h('button', { type: 'button', class: 'btn btn-small btn-ghost', text: 'Stop all', onclick: stopAllSounds }));
   const note = h('p', { class: 'gm-soundboard-note', text: 'Tap a tile to play or stop. Seek uploaded audio up to 50 minutes; YouTube clips can’t be scrubbed here. Sounds can overlap. Use ⋯ to edit.' });
   const grid = h('div', { class: 'gm-sound-grid' });
+  SB.tiles.forEach((tile) => grid.append(createSoundTile(tile)));
+  const add = h('button', {
+    type: 'button', class: 'gm-sound-add',
+    onclick: addSoundTile,
+    'aria-label': 'Add sound',
+  }, h('span', { 'aria-hidden': 'true', text: '+' }), h('span', { text: 'Add Sound' }));
+  grid.append(add);
+  host.replaceChildren(title, note, grid);
+  updateSoundOrderControls();
+}
 
-  SB.tiles.forEach((tile, index) => {
-    const titleText = h('h3', { class: 'gm-sound-title', text: tile.label || `Sound ${index + 1}` });
-    const play = h('button', { type: 'button', class: 'gm-sound-icon gm-sound-toggle', text: '▶', 'aria-label': `Play ${tile.label || `sound ${index + 1}`}`, disabled: !tileHasSource(tile) });
-    const sourceIcon = h('span', { class: `gm-sound-source${tileHasSource(tile) ? ' is-ready' : ''}`, text: tile.fileName ? '♪' : tileHasSource(tile) ? '▶' : '·', title: tile.fileName ? 'Audio file' : tileHasSource(tile) ? 'YouTube audio' : 'No source added', 'aria-label': tile.fileName ? 'Audio file selected' : tileHasSource(tile) ? 'YouTube audio selected' : 'No source' });
-    const loop = h('button', { type: 'button', class: 'gm-sound-icon gm-sound-loop', text: '↻', 'aria-label': `Loop ${tile.label || `sound ${index + 1}`}`, 'aria-pressed': String(tile.loop) });
-    const edit = h('button', { type: 'button', class: 'gm-sound-icon gm-sound-edit', text: '⋯', 'aria-label': `Edit ${tile.label || `sound ${index + 1}`}`, 'aria-expanded': 'false' });
-    const elapsed = h('span', { class: 'gm-sound-time', text: '00:00' });
-    const remaining = h('span', { class: 'gm-sound-time', text: '--:--' });
-    const seek = h('input', { type: 'range', min: '0', max: String(MAX_SOUND_SECONDS), step: '1', value: '0', class: 'gm-sound-seek', disabled: true, 'aria-label': `Seek ${tile.label || `sound ${index + 1}`}` });
-    const label = h('input', { type: 'text', maxlength: 24, value: tile.label, 'aria-label': `Sound ${index + 1} tile name`, placeholder: `Sound ${index + 1}` });
-    const url = h('input', { type: 'url', maxlength: 500, value: tile.url, 'aria-label': `YouTube link for sound ${index + 1}`, placeholder: 'Paste YouTube link' });
-    const fileLabel = h('label', { class: 'gm-sound-file-label' }, `Audio file ${tile.fileName ? `· ${tile.fileName}` : '· optional'}`);
-    const file = h('input', { type: 'file', accept: 'audio/*', 'aria-label': `Choose audio file for sound ${index + 1}` });
-    const clear = h('button', { type: 'button', class: 'gm-sound-clear', text: 'Clear audio file' });
-    clear.hidden = !tile.fileName;
-    const status = h('span', { class: 'gm-soundboard-note', text: tile.fileName ? 'Audio file selected' : youtubeVideoId(tile.url) ? 'YouTube link ready' : 'Add a link or choose a file' });
-    const player = h('div', { class: 'gm-sound-player' });
-    const settings = h('div', { class: 'gm-sound-settings', hidden: true },
-      label, url, fileLabel, file, clear, status);
-    const card = h('article', { class: 'gm-sound-tile' },
-      h('div', { class: 'gm-sound-toolbar' }, play, sourceIcon, loop, edit),
-      titleText,
-      h('div', { class: 'gm-sound-times' }, elapsed, remaining),
-      seek,
-      settings,
-      player);
-
-    label.addEventListener('input', () => {
-      tile.label = label.value.slice(0, 24);
-      titleText.textContent = tile.label || `Sound ${index + 1}`;
-      saveSoundboard();
-      updateSoundTile(index);
-    });
-    url.addEventListener('input', () => {
-      tile.url = url.value.slice(0, 500);
-      saveSoundboard();
-      updateSoundTile(index);
-    });
-    play.addEventListener('click', () => toggleSound(index));
-    seek.addEventListener('input', () => {
-      const active = SB.players.get(index);
-      if (active && active.type === 'audio') {
-        active.element.currentTime = Number(seek.value);
-        updateSoundTime(index);
-      }
-    });
-    card.addEventListener('click', (event) => {
-      if (event.target.closest('button, input, label, a')) return;
-      toggleSound(index);
-    });
-    loop.addEventListener('click', () => {
-      tile.loop = !tile.loop;
-      loop.setAttribute('aria-pressed', String(tile.loop));
-      saveSoundboard();
-      const active = SB.players.get(index);
-      if (active && active.type === 'audio') active.element.loop = tile.loop;
-      if (active && active.type === 'youtube') {
-        stopSound(index);
-        toggleSound(index);
-      }
-    });
-    edit.addEventListener('click', () => {
-      settings.hidden = !settings.hidden;
-      edit.setAttribute('aria-expanded', String(!settings.hidden));
-      card.classList.toggle('is-editing', !settings.hidden);
-    });
-    file.addEventListener('change', async () => {
-      const chosen = file.files && file.files[0];
-      if (!chosen) return;
-      const roomId = SB.roomId;
-      if (!chosen.type.startsWith('audio/')) {
-        toast('Choose an audio file.', 'bad');
+function createSoundTile(tile) {
+  const id = tile.id;
+  const titleText = h('h3', { class: 'gm-sound-title', text: tile.label || 'Untitled sound' });
+  const play = h('button', { type: 'button', class: 'gm-sound-icon gm-sound-toggle', text: '▶', 'aria-label': `Play ${tile.label || 'sound'}`, disabled: !tileHasSource(tile) });
+  const sourceIcon = h('span', { class: `gm-sound-source${tileHasSource(tile) ? ' is-ready' : ''}`, text: tile.fileName ? '♪' : tileHasSource(tile) ? '▶' : '·', title: tile.fileName ? 'Audio file' : tileHasSource(tile) ? 'YouTube audio' : 'No source added' });
+  const loop = h('button', { type: 'button', class: 'gm-sound-icon gm-sound-loop', text: '↻', 'aria-label': `Loop ${tile.label || 'sound'}`, 'aria-pressed': String(tile.loop) });
+  const edit = h('button', { type: 'button', class: 'gm-sound-icon gm-sound-edit', text: '⋯', 'aria-label': `Options for ${tile.label || 'sound'}`, 'aria-expanded': 'false' });
+  const elapsed = h('span', { class: 'gm-sound-time', text: '00:00' });
+  const remaining = h('span', { class: 'gm-sound-time', text: '--:--' });
+  const seek = h('input', { type: 'range', min: '0', max: String(MAX_SOUND_SECONDS), step: '1', value: '0', class: 'gm-sound-seek', disabled: true, 'aria-label': `Seek ${tile.label || 'sound'}` });
+  const label = h('input', { type: 'text', maxlength: 24, value: tile.label, 'aria-label': 'Sound name', placeholder: 'Sound name' });
+  const url = h('input', { type: 'url', maxlength: 500, value: tile.url, 'aria-label': 'YouTube link', placeholder: 'Paste YouTube link' });
+  const fileLabel = h('label', { class: 'gm-sound-file-label' }, `Audio file ${tile.fileName ? `· ${tile.fileName}` : '· optional'}`);
+  const file = h('input', { type: 'file', accept: 'audio/*', 'aria-label': 'Choose audio file' });
+  const clear = h('button', { type: 'button', class: 'gm-sound-clear', text: 'Clear audio file' });
+  const remove = h('button', { type: 'button', class: 'gm-sound-clear', text: 'Delete sound' });
+  const moveUp = h('button', { type: 'button', class: 'gm-sound-clear', text: 'Move earlier' });
+  const moveDown = h('button', { type: 'button', class: 'gm-sound-clear', text: 'Move later' });
+  clear.hidden = !tile.fileName;
+  const status = h('span', { class: 'gm-soundboard-note', text: tile.fileName ? 'Audio file selected' : youtubeVideoId(tile.url) ? 'YouTube link ready' : 'Add a link or choose a file' });
+  const player = h('div', { class: 'gm-sound-player' });
+  const settings = h('div', { class: 'gm-sound-settings', hidden: true }, label, url, fileLabel, file, clear,
+    h('div', { class: 'gm-sound-order' }, moveUp, moveDown), remove, status);
+  const card = h('article', { class: 'gm-sound-tile' },
+    h('div', { class: 'gm-sound-toolbar' }, play, sourceIcon, loop, edit),
+    titleText,
+    h('div', { class: 'gm-sound-progress' }, h('div', { class: 'gm-sound-times' }, elapsed, remaining), seek),
+    settings,
+    player);
+  label.addEventListener('input', () => {
+    tile.label = label.value.slice(0, 24);
+    titleText.textContent = tile.label || 'Untitled sound';
+    saveSoundboard();
+    updateSoundTile(id);
+  });
+  url.addEventListener('input', () => {
+    tile.url = url.value.slice(0, 500);
+    saveSoundboard();
+    updateSoundTile(id);
+  });
+  play.addEventListener('click', () => toggleSound(id));
+  seek.addEventListener('input', () => {
+    const active = SB.players.get(id);
+    if (active && active.type === 'audio') {
+      active.element.currentTime = Number(seek.value);
+      updateSoundTime(id);
+    }
+  });
+  card.addEventListener('click', (event) => {
+    if (event.target.closest('button, input, label, a')) return;
+    toggleSound(id);
+  });
+  loop.addEventListener('click', () => {
+    tile.loop = !tile.loop;
+    loop.setAttribute('aria-pressed', String(tile.loop));
+    saveSoundboard();
+    const active = SB.players.get(id);
+    if (active && active.type === 'audio') active.element.loop = tile.loop;
+    if (active && active.type === 'youtube') {
+      stopSound(id);
+      toggleSound(id);
+    }
+  });
+  edit.addEventListener('click', () => {
+    settings.hidden = !settings.hidden;
+    edit.setAttribute('aria-expanded', String(!settings.hidden));
+    card.classList.toggle('is-editing', !settings.hidden);
+  });
+  file.addEventListener('change', async () => {
+    const chosen = file.files && file.files[0];
+    if (!chosen) return;
+    const roomId = SB.roomId;
+    if (!chosen.type.startsWith('audio/')) {
+      toast('Choose an audio file.', 'bad');
+      file.value = '';
+      return;
+    }
+    try {
+      const duration = await audioFileDuration(chosen);
+      if (duration > MAX_SOUND_SECONDS) {
+        toast('Audio files can be up to 50 minutes long.', 'bad');
         file.value = '';
         return;
       }
-      try {
-        const duration = await audioFileDuration(chosen);
-        if (duration > MAX_SOUND_SECONDS) {
-          toast('Audio files can be up to 50 minutes long.', 'bad');
-          file.value = '';
-          return;
-        }
-        if (SB.roomId !== roomId) return;
-        await putSoundFile(index, chosen, roomId);
-        if (SB.roomId !== roomId) return;
-        SB.memoryFiles.set(index, chosen);
-        tile.fileName = chosen.name.slice(0, 120);
-        fileLabel.textContent = `Audio file · ${tile.fileName}`;
-        clear.hidden = false;
-        status.textContent = 'Audio file ready (takes priority over the YouTube link)';
-        saveSoundboard();
-        updateSoundTile(index);
-      } catch {
-        toast('This browser could not save the audio file. Try another browser or use a YouTube link.', 'bad');
-      }
-      file.value = '';
-    });
-    clear.addEventListener('click', async () => {
-      const roomId = SB.roomId;
-      stopSound(index);
-      await deleteSoundFile(index, roomId);
+      if (SB.roomId !== roomId || !SB.tiles.some((candidate) => candidate.id === id)) return;
+      await putSoundFile(id, chosen, roomId);
       if (SB.roomId !== roomId) return;
-      tile.fileName = '';
-      fileLabel.textContent = 'Audio file · optional';
-      clear.hidden = true;
-      status.textContent = youtubeVideoId(tile.url) ? 'YouTube link ready' : 'Add a link or choose a file';
+      SB.memoryFiles.set(id, chosen);
+      tile.fileName = chosen.name.slice(0, 120);
+      fileLabel.textContent = `Audio file · ${tile.fileName}`;
+      clear.hidden = false;
+      status.textContent = 'Audio file ready (takes priority over the YouTube link)';
       saveSoundboard();
-      updateSoundTile(index);
-    });
-    SB.tileEls[index] = card;
-    SB.playBtns[index] = play;
-    SB.statusEls[index] = status;
-    SB.playerEls[index] = player;
-    SB.titleEls[index] = titleText;
-    SB.elapsedEls[index] = elapsed;
-    SB.remainingEls[index] = remaining;
-    SB.seekEls[index] = seek;
-    SB.loopBtns[index] = loop;
-    SB.settingsEls[index] = settings;
-    grid.append(card);
+      updateSoundTile(id);
+    } catch {
+      toast('This browser could not save the audio file. Try another browser or use a YouTube link.', 'bad');
+    }
+    file.value = '';
   });
+  clear.addEventListener('click', async () => {
+    const roomId = SB.roomId;
+    await deleteSoundFile(id, roomId);
+    if (SB.roomId !== roomId) return;
+    tile.fileName = '';
+    fileLabel.textContent = 'Audio file · optional';
+    clear.hidden = true;
+    status.textContent = youtubeVideoId(tile.url) ? 'YouTube link ready' : 'Add a link or choose a file';
+    saveSoundboard();
+    updateSoundTile(id);
+  });
+  remove.addEventListener('click', () => deleteSoundTile(id));
+  moveUp.addEventListener('click', () => moveSoundTile(id, -1));
+  moveDown.addEventListener('click', () => moveSoundTile(id, 1));
+  SB.tileEls.set(id, card);
+  SB.playBtns.set(id, play);
+  SB.statusEls.set(id, status);
+  SB.playerEls.set(id, player);
+  SB.titleEls.set(id, titleText);
+  SB.elapsedEls.set(id, elapsed);
+  SB.remainingEls.set(id, remaining);
+  SB.seekEls.set(id, seek);
+  SB.loopBtns.set(id, loop);
+  SB.settingsEls.set(id, settings);
+  return card;
+}
 
-  host.replaceChildren(title, note, grid);
+function addSoundTile() {
+  const tile = newSoundTile(SB.tiles.length);
+  SB.tiles.push(tile);
+  saveSoundboard();
+  const grid = $('#soundboard .gm-sound-grid');
+  const addButton = grid.querySelector('.gm-sound-add');
+  grid.insertBefore(createSoundTile(tile), addButton);
+  updateSoundOrderControls();
+}
+
+function deleteSoundTile(id) {
+  if (SB.tiles.length <= 1) {
+    toast('Keep at least one sound pad.', 'bad');
+    return;
+  }
+  stopSound(id);
+  const tile = SB.tiles.find((item) => item.id === id);
+  if (tile?.fileName) deleteSoundFile(id);
+  SB.tiles = SB.tiles.filter((item) => item.id !== id);
+  saveSoundboard();
+  SB.tileEls.get(id)?.remove();
+  for (const map of [SB.tileEls, SB.playBtns, SB.statusEls, SB.playerEls, SB.titleEls, SB.elapsedEls, SB.remainingEls, SB.seekEls, SB.loopBtns, SB.settingsEls]) map.delete(id);
+  updateSoundOrderControls();
+}
+
+function moveSoundTile(id, delta) {
+  const index = SB.tiles.findIndex((tile) => tile.id === id);
+  const next = index + delta;
+  if (index < 0 || next < 0 || next >= SB.tiles.length) return;
+  [SB.tiles[index], SB.tiles[next]] = [SB.tiles[next], SB.tiles[index]];
+  saveSoundboard();
+  const grid = $('#soundboard .gm-sound-grid');
+  const addButton = grid.querySelector('.gm-sound-add');
+  SB.tiles.forEach((tile) => grid.insertBefore(SB.tileEls.get(tile.id), addButton));
+  updateSoundOrderControls();
+}
+
+function updateSoundOrderControls() {
+  SB.tiles.forEach((tile, index) => {
+    const settings = SB.settingsEls.get(tile.id);
+    const buttons = settings.querySelectorAll('.gm-sound-order button');
+    buttons[0].disabled = index === 0;
+    buttons[1].disabled = index === SB.tiles.length - 1;
+  });
 }
 
 function audioFileDuration(file) {
@@ -400,26 +476,30 @@ function youtubeVideoId(value) {
   }
 }
 
-function updateSoundTile(index) {
-  const tile = SB.tiles[index];
-  const playing = SB.players.has(index);
+function updateSoundTile(id) {
+  const tile = SB.tiles.find((candidate) => candidate.id === id);
+  if (!tile || !SB.tileEls.has(id)) return;
+  const position = SB.tiles.indexOf(tile) + 1;
+  const playing = SB.players.has(id);
   const source = tile.fileName ? 'Audio file' : youtubeVideoId(tile.url) ? 'YouTube audio' : 'No source';
-  const sourceIcon = SB.tileEls[index].querySelector('.gm-sound-source');
-  SB.playBtns[index].disabled = !tileHasSource(tile);
-  SB.playBtns[index].textContent = playing ? '■' : '▶';
-  SB.playBtns[index].setAttribute('aria-label', `${playing ? 'Stop' : 'Play'} ${tile.label || `sound ${index + 1}`}`);
+  const sourceIcon = SB.tileEls.get(id).querySelector('.gm-sound-source');
+  SB.playBtns.get(id).disabled = !tileHasSource(tile);
+  SB.playBtns.get(id).textContent = playing ? '■' : '▶';
+  SB.playBtns.get(id).setAttribute('aria-label', `${playing ? 'Stop' : 'Play'} ${tile.label || `sound ${position}`}`);
+  SB.loopBtns.get(id).setAttribute('aria-label', `Loop ${tile.label || `sound ${position}`}`);
+  SB.seekEls.get(id).setAttribute('aria-label', `Seek ${tile.label || `sound ${position}`}`);
   sourceIcon.textContent = tile.fileName ? '♪' : tileHasSource(tile) ? '▶' : '·';
   sourceIcon.title = source;
   sourceIcon.setAttribute('aria-label', source);
-  SB.loopBtns[index].setAttribute('aria-pressed', String(!!tile.loop));
-  SB.tileEls[index].classList.toggle('is-playing', playing);
-  SB.tileEls[index].classList.toggle('is-editing', !SB.settingsEls[index].hidden);
-  SB.tileEls[index].classList.toggle('is-audio-playing', playing && SB.players.get(index).type === 'audio');
-  SB.tileEls[index].classList.toggle('is-youtube-playing', playing && SB.players.get(index).type === 'youtube');
-  if (!playing) SB.statusEls[index].textContent = tile.fileName
+  SB.loopBtns.get(id).setAttribute('aria-pressed', String(!!tile.loop));
+  SB.tileEls.get(id).classList.toggle('is-playing', playing);
+  SB.tileEls.get(id).classList.toggle('is-editing', !SB.settingsEls.get(id).hidden);
+  SB.tileEls.get(id).classList.toggle('is-audio-playing', playing && SB.players.get(id).type === 'audio');
+  SB.tileEls.get(id).classList.toggle('is-youtube-playing', playing && SB.players.get(id).type === 'youtube');
+  if (!playing) SB.statusEls.get(id).textContent = tile.fileName
     ? 'Audio file ready (takes priority over the YouTube link)'
     : youtubeVideoId(tile.url) ? 'YouTube link ready' : 'Add a link or choose a file';
-  updateSoundTime(index);
+  updateSoundTime(id);
 }
 
 function soundTime(seconds) {
@@ -428,77 +508,82 @@ function soundTime(seconds) {
   return `${String(Math.floor(whole / 60)).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
 }
 
-function updateSoundTime(index) {
-  const player = SB.players.get(index);
+function updateSoundTime(id) {
+  const player = SB.players.get(id);
+  const elapsedEl = SB.elapsedEls.get(id);
+  const remainingEl = SB.remainingEls.get(id);
+  const seekEl = SB.seekEls.get(id);
+  if (!elapsedEl || !remainingEl || !seekEl) return;
   if (!player) {
-    SB.elapsedEls[index].textContent = '00:00';
-    SB.remainingEls[index].textContent = '--:--';
-    SB.seekEls[index].value = '0';
-    SB.seekEls[index].max = String(MAX_SOUND_SECONDS);
-    SB.seekEls[index].disabled = true;
-    SB.seekEls[index].style.setProperty('--seek-progress', '0%');
+    elapsedEl.textContent = '00:00';
+    remainingEl.textContent = '--:--';
+    seekEl.value = '0';
+    seekEl.max = String(MAX_SOUND_SECONDS);
+    seekEl.disabled = true;
+    seekEl.style.setProperty('--seek-progress', '0%');
     return;
   }
   if (player.type === 'audio') {
     const current = player.element.currentTime || 0;
     const duration = player.element.duration;
-    SB.elapsedEls[index].textContent = soundTime(current);
-    SB.remainingEls[index].textContent = Number.isFinite(duration) ? `-${soundTime(Math.max(0, duration - current))}` : '--:--';
-    SB.seekEls[index].max = String(Math.min(MAX_SOUND_SECONDS, Number.isFinite(duration) ? duration : MAX_SOUND_SECONDS));
-    SB.seekEls[index].value = String(Math.min(MAX_SOUND_SECONDS, current));
-    SB.seekEls[index].disabled = !Number.isFinite(duration);
+    elapsedEl.textContent = soundTime(current);
+    remainingEl.textContent = Number.isFinite(duration) ? `-${soundTime(Math.max(0, duration - current))}` : '--:--';
+    seekEl.max = String(Math.min(MAX_SOUND_SECONDS, Number.isFinite(duration) ? duration : MAX_SOUND_SECONDS));
+    seekEl.value = String(Math.min(MAX_SOUND_SECONDS, current));
+    seekEl.disabled = !Number.isFinite(duration);
     const progress = Number.isFinite(duration) && duration > 0 ? Math.min(100, current / duration * 100) : 0;
-    SB.seekEls[index].style.setProperty('--seek-progress', `${progress}%`);
+    seekEl.style.setProperty('--seek-progress', `${progress}%`);
   } else {
     const elapsed = (Date.now() - player.startedAt) / 1000;
-    SB.elapsedEls[index].textContent = soundTime(elapsed);
-    SB.remainingEls[index].textContent = '--:--';
-    SB.seekEls[index].max = String(MAX_SOUND_SECONDS);
-    SB.seekEls[index].value = String(Math.min(MAX_SOUND_SECONDS, elapsed));
-    SB.seekEls[index].disabled = true;
-    SB.seekEls[index].style.setProperty('--seek-progress', `${Math.min(100, elapsed / MAX_SOUND_SECONDS * 100)}%`);
+    elapsedEl.textContent = soundTime(elapsed);
+    remainingEl.textContent = '--:--';
+    seekEl.max = String(MAX_SOUND_SECONDS);
+    seekEl.value = String(Math.min(MAX_SOUND_SECONDS, elapsed));
+    seekEl.disabled = true;
+    seekEl.style.setProperty('--seek-progress', `${Math.min(100, elapsed / MAX_SOUND_SECONDS * 100)}%`);
   }
 }
 
 function updateSoundTimes() {
-  SB.players.forEach((_, index) => updateSoundTime(index));
+  SB.players.forEach((_, id) => updateSoundTime(id));
 }
 
-async function toggleSound(index) {
-  if (SB.players.has(index)) {
-    stopSound(index);
+async function toggleSound(id) {
+  if (SB.players.has(id)) {
+    stopSound(id);
     return;
   }
-  const tile = SB.tiles[index];
+  const tile = SB.tiles.find((candidate) => candidate.id === id);
   const roomId = SB.roomId;
-  if (!tileHasSource(tile)) return;
+  if (!tile || !tileHasSource(tile)) return;
+  const position = SB.tiles.indexOf(tile) + 1;
   try {
     if (tile.fileName) {
-      const blob = SB.memoryFiles.has(index) ? SB.memoryFiles.get(index) : await getSoundFile(index, roomId);
+      const blob = SB.memoryFiles.has(id) ? SB.memoryFiles.get(id) : await getSoundFile(id, roomId);
       if (SB.roomId !== roomId) return;
       if (!blob) throw new Error('Saved audio file not found. Please choose the file again.');
       const objectUrl = URL.createObjectURL(blob);
       const audio = new Audio(objectUrl);
       audio.loop = !!tile.loop;
       const player = { type: 'audio', element: audio, objectUrl };
-      SB.players.set(index, player);
-      audio.addEventListener('timeupdate', () => updateSoundTime(index));
+      SB.players.set(id, player);
+      audio.addEventListener('timeupdate', () => updateSoundTime(id));
       audio.addEventListener('loadedmetadata', () => {
         if (audio.duration > MAX_SOUND_SECONDS) {
-          stopSound(index);
+          stopSound(id);
           toast('Audio files can be up to 50 minutes long.', 'bad');
           return;
         }
-        updateSoundTime(index);
+        updateSoundTime(id);
       });
-      audio.addEventListener('ended', () => stopSound(index));
+      audio.addEventListener('ended', () => stopSound(id));
       audio.addEventListener('error', () => {
-        stopSound(index);
+        stopSound(id);
         toast('This audio file could not be played.', 'bad');
       }, { once: true });
-      updateSoundTile(index);
+      updateSoundTile(id);
       await audio.play();
-      SB.statusEls[index].textContent = 'Playing audio file';
+      SB.statusEls.get(id).textContent = 'Playing audio file';
       return;
     }
 
@@ -506,25 +591,25 @@ async function toggleSound(index) {
     if (!videoId) throw new Error('Paste a valid YouTube video link or choose an audio file.');
     const iframe = h('iframe', {
       src: `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&controls=0&rel=0${tile.loop ? `&loop=1&playlist=${videoId}` : ''}`,
-      title: tile.label || `Sound ${index + 1}`,
+      title: tile.label || `Sound ${position}`,
       allow: 'autoplay; encrypted-media; picture-in-picture',
       referrerpolicy: 'strict-origin-when-cross-origin',
       allowfullscreen: true,
     });
-    SB.playerEls[index].replaceChildren(iframe);
-    SB.players.set(index, { type: 'youtube', element: iframe, startedAt: Date.now() });
-    SB.statusEls[index].textContent = 'Playing YouTube audio · click Stop sound to end';
-    updateSoundTile(index);
+    SB.playerEls.get(id).replaceChildren(iframe);
+    SB.players.set(id, { type: 'youtube', element: iframe, startedAt: Date.now() });
+    SB.statusEls.get(id).textContent = 'Playing YouTube audio · click Stop sound to end';
+    updateSoundTile(id);
   } catch (err) {
-    if (SB.players.has(index)) stopSound(index);
+    if (SB.players.has(id)) stopSound(id);
     toast(err.message || 'Could not play this sound.', 'bad');
   }
 }
 
-function stopSound(index) {
-  const player = SB.players.get(index);
+function stopSound(id) {
+  const player = SB.players.get(id);
   if (!player) return;
-  SB.players.delete(index);
+  SB.players.delete(id);
   if (player.type === 'audio') {
     player.element.pause();
     player.element.currentTime = 0;
@@ -532,8 +617,8 @@ function stopSound(index) {
   } else {
     player.element.remove();
   }
-  SB.playerEls[index].replaceChildren();
-  updateSoundTile(index);
+  SB.playerEls.get(id)?.replaceChildren();
+  updateSoundTile(id);
 }
 
 function stopAllSounds() {
@@ -554,46 +639,46 @@ function soundDatabase() {
   return SB.dbPromise;
 }
 
-function soundFileKey(roomId, index) {
-  return roomId === 'legacy' ? String(index) : `${roomId}:${index}`;
+function soundFileKey(roomId, id) {
+  return roomId === 'legacy' ? String(id) : `${roomId}:${id}`;
 }
 
-async function putSoundFile(index, file, roomId = SB.roomId) {
+async function putSoundFile(id, file, roomId = SB.roomId) {
   try {
     const db = await soundDatabase();
     await new Promise((resolve, reject) => {
       const tx = db.transaction('files', 'readwrite');
-      tx.objectStore('files').put(file, soundFileKey(roomId, index));
+      tx.objectStore('files').put(file, soundFileKey(roomId, id));
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
     });
   } catch (err) {
     if (!('indexedDB' in window)) {
-      SB.memoryFiles.set(index, file);
+      SB.memoryFiles.set(id, file);
       return;
     }
     throw err;
   }
 }
 
-async function getSoundFile(index, roomId = SB.roomId) {
-  if (roomId === SB.roomId && SB.memoryFiles.has(index)) return SB.memoryFiles.get(index);
+async function getSoundFile(id, roomId = SB.roomId) {
+  if (roomId === SB.roomId && SB.memoryFiles.has(id)) return SB.memoryFiles.get(id);
   const db = await soundDatabase();
   return new Promise((resolve, reject) => {
-    const request = db.transaction('files', 'readonly').objectStore('files').get(soundFileKey(roomId, index));
+    const request = db.transaction('files', 'readonly').objectStore('files').get(soundFileKey(roomId, id));
     request.onsuccess = () => resolve(request.result || null);
     request.onerror = () => reject(request.error);
   });
 }
 
-async function deleteSoundFile(index, roomId = SB.roomId) {
-  if (roomId === SB.roomId) SB.memoryFiles.delete(index);
+async function deleteSoundFile(id, roomId = SB.roomId) {
+  if (roomId === SB.roomId) SB.memoryFiles.delete(id);
   try {
     const db = await soundDatabase();
     await new Promise((resolve, reject) => {
       const tx = db.transaction('files', 'readwrite');
-      tx.objectStore('files').delete(soundFileKey(roomId, index));
+      tx.objectStore('files').delete(soundFileKey(roomId, id));
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
     });
