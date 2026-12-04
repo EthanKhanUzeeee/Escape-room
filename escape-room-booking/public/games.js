@@ -10,7 +10,7 @@ const SOUNDBOARD_KEY = 'escape-room:gm-soundboard';
 const SOUNDBOARD_DB = 'escape-room:gm-audio';
 const SOUNDBOARD_TILES = 10;
 const MAX_SOUND_SECONDS = 50 * 60;
-const G = { data: null, sig: '', receivedAt: 0, roomId: null, slotId: null, pinned: false, busy: false, wake: null, deleteArmed: null, settling: 0, editing: null, remainingDraft: null };
+const G = { data: null, sig: '', receivedAt: 0, roomId: null, slotId: null, lastAutoSlotId: null, lastCurrentTimeSlotId: undefined, pinned: false, busy: false, wake: null, deleteArmed: null, settling: 0, editing: null, remainingDraft: null };
 const SB = { roomId: null, tiles: [], players: new Map(), tileEls: [], playBtns: [], statusEls: [], playerEls: [], titleEls: [], elapsedEls: [], remainingEls: [], seekEls: [], loopBtns: [], settingsEls: [], dbPromise: null, memoryFiles: new Map() };
 
 bind();
@@ -43,18 +43,37 @@ const roomById = (id) => G.data.rooms.find((r) => r.id === id);
 const cellOf = (slot) => slot.rooms[G.roomId];
 const isLive = (g) => !!g && (g.status === 'running' || g.status === 'paused');
 
+function currentTimeSlotId() {
+  const d = G.data;
+  if (!d || d.now.phase !== 'day' || !Number.isFinite(d.now.minutes)) return null;
+  const startedToday = d.slots.filter((s) => s.date === d.now.date && s.startMin <= d.now.minutes);
+  return startedToday.length ? startedToday[startedToday.length - 1].id : null;
+}
+
 function setData(d, force = false) {
   G.data = d;
   G.receivedAt = Date.now();
   const saved = storageGet(ROOM_KEY);
   if (!G.roomId || !roomById(G.roomId)) G.roomId = saved && d.rooms.some((r) => r.id === saved) ? saved : d.rooms[0].id;
   if (SB.roomId !== G.roomId) loadRoomSoundboard(G.roomId);
-  if (!G.pinned || !slotById(G.slotId)) G.slotId = autoSlotId();
+  const previousAutoSlotId = G.lastAutoSlotId;
+  const autoId = autoSlotId();
+  const autoChanged = previousAutoSlotId !== null && autoId !== previousAutoSlotId;
+  const currentTimeId = currentTimeSlotId();
+  const currentTimeChanged = G.lastCurrentTimeSlotId !== undefined && currentTimeId !== G.lastCurrentTimeSlotId;
+  const previousSlotId = G.slotId;
+  if (!G.pinned || !slotById(G.slotId) || autoChanged) {
+    G.slotId = autoId;
+    G.pinned = false;
+  }
+  G.lastAutoSlotId = autoId;
+  G.lastCurrentTimeSlotId = currentTimeId;
   // Skip redrawing when nothing changed but the clock, so a tap never lands on a button being replaced.
   const sig = JSON.stringify([d.now, d.rooms, d.slots.map((s) => [s.id, Object.entries(s.rooms).map(([id, c]) => [id, c.released, c.teams, c.game && { ...c.game, playedMs: null }])]), G.roomId, G.slotId, G.pinned, G.busy]);
   if (force || sig !== G.sig) {
     G.sig = sig;
     render();
+    if (autoChanged || currentTimeChanged || (!G.pinned && previousSlotId !== G.slotId)) requestAnimationFrame(scrollCurrentSlotIntoView);
   }
   tick();
 }
@@ -64,6 +83,8 @@ function autoSlotId() {
   const d = G.data;
   const live = d.slots.find((s) => isLive(cellOf(s).game));
   if (live) return live.id;
+  const current = currentTimeSlotId();
+  if (current) return current;
   if (d.now.currentSlotId) return d.now.currentSlotId;
   const next = d.slots.find((s) => !cellOf(s).game && cellOf(s).teams.length);
   return (next || d.slots[0]).id;
@@ -124,6 +145,7 @@ function showApp() {
   $('#loginView').hidden = true;
   $('#appView').hidden = false;
   render();
+  requestAnimationFrame(scrollCurrentSlotIntoView);
 }
 
 function bind() {
@@ -138,7 +160,7 @@ function bind() {
       showApp();
     } catch (err) { showLogin(err.message); }
   });
-  $('#nowBtn').addEventListener('click', () => { G.pinned = false; G.slotId = autoSlotId(); render(); });
+  $('#nowBtn').addEventListener('click', () => { G.pinned = false; G.slotId = autoSlotId(); render(); requestAnimationFrame(scrollCurrentSlotIntoView); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && G.data) refresh(); });
   bindEdit();
 }
@@ -592,6 +614,7 @@ function render() {
         G.pinned = false;
         G.slotId = autoSlotId();
         render();
+        requestAnimationFrame(scrollCurrentSlotIntoView);
       },
     }, h('span', { text: r.name }), live ? h('span', { class: 'gm-live-dot', title: 'A game is running', 'aria-label': 'running' }) : null);
   }));
@@ -748,20 +771,41 @@ function cluesBlock(g, max) {
 
 function renderSlots() {
   const d = G.data;
-  $('#dayTitle').textContent = `${d.now.date ? dateLong(d.now.date) : 'Event day'} · ${roomById(G.roomId).name}`;
+  $('#dayTitle').textContent = 'Bookings';
+  $('#dayContext').textContent = `${d.now.date ? dateLong(d.now.date) : 'Event day'} · ${roomById(G.roomId).name}`;
+  const currentSlotId = currentTimeSlotId();
   $('#slotList').replaceChildren(...d.slots.map((s) => {
     const cell = cellOf(s);
     const g = cell.game;
+    const isCurrent = s.id === currentSlotId;
     const who = g ? g.label : cell.teams.length ? cell.teams.map((t) => t.label).join(' & ') : 'No bookings';
     let right = '';
     if (g && g.status === 'escaped') right = `${clock(g.escapeMs)} · #${g.rank}`;
     else if (g) right = STATUS[statusKey(cell)][0];
     else if (cell.teams.length) right = cell.released ? (inCount(cell.teams) ? 'Ready' : 'Nobody in') : `${inCount(cell.teams)}/${ofCount(cell.teams)} in`;
     return h('li', null, h('button', {
-      type: 'button', class: `gm-slot-row ${STATUS[statusKey(cell)][1]}`, 'aria-current': s.id === G.slotId ? 'true' : null,
+      type: 'button',
+      class: `gm-slot-row ${STATUS[statusKey(cell)][1]}${isCurrent ? ' is-current-time' : ''}${s.id === G.slotId ? ' is-selected' : ''}`,
+      'aria-current': isCurrent ? 'time' : s.id === G.slotId ? 'true' : null,
       onclick: () => { G.slotId = s.id; G.pinned = s.id !== autoSlotId(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
-    }, h('span', { class: 'gm-slot-time mono', text: `${s.date ? dateShort(s.date) : ''}${s.date ? ' · ' : ''}${timeLabel(s.start)}` }), h('span', { class: 'gm-slot-who', text: who }), h('span', { class: 'gm-slot-state', text: right })));
+    },
+    h('span', { class: 'gm-slot-time mono' },
+      `${s.date ? dateShort(s.date) : ''}${s.date ? ' · ' : ''}${timeLabel(s.start)}`,
+      isCurrent ? h('span', { class: 'gm-now-tag', text: 'NOW' }) : null),
+    h('span', { class: 'gm-slot-who', text: who }),
+    h('span', { class: 'gm-slot-state', text: right })));
   }));
+}
+
+function scrollCurrentSlotIntoView() {
+  const list = $('#slotList');
+  if (!list || !list.clientHeight) return;
+  const row = list.querySelector('.gm-slot-row.is-current-time');
+  if (!row) return;
+  const listRect = list.getBoundingClientRect();
+  const rowRect = row.getBoundingClientRect();
+  const target = list.scrollTop + rowRect.top - listRect.top - (list.clientHeight - rowRect.height) / 2;
+  list.scrollTo({ top: Math.max(0, target), behavior: 'smooth' });
 }
 
 /* --------------------------------------------------------------- the clock */

@@ -626,6 +626,22 @@ async function syncNow() {
 
 /* ---------------------------------------------------------------- standby */
 
+function futureOpenSpots(data) {
+  const today = data.now.date || '';
+  const futureSlots = data.slots.filter((slot) => !slot.date || !today || slot.date >= today);
+  const dates = [...new Set(futureSlots.map((slot) => slot.date || ''))].sort((a, b) => a.localeCompare(b));
+  const currentDaySlots = new Set(openSpotsNow().map((spot) => spot.slot.id));
+  const spots = [];
+  for (const slot of futureSlots) {
+    if (today && slot.date === today && !currentDaySlots.has(slot.id)) continue;
+    for (const room of data.rooms) {
+      const state = slot.rooms[room.id];
+      if (state && state.doorFree > 0) spots.push({ slot, room, free: state.doorFree, released: state.released });
+    }
+  }
+  return { dates, spots };
+}
+
 function renderStandby() {
   const d = STAFF.data;
   if (!$('#extraSlotDate').value && d.now.date) $('#extraSlotDate').value = d.now.date;
@@ -637,11 +653,12 @@ function renderStandby() {
     h('div', { class: 'wl-actions' },
       h('button', { type: 'button', class: 'btn btn-small btn-danger', text: 'Remove extra time', onclick: () => removeExtraSlot(slot.extraId) }))))
     : [h('p', { class: 'small muted', text: 'No staff-only extra times added.' })]));
-  const spots = openSpotsNow();
+  const openSpots = futureOpenSpots(d);
+  const spots = openSpots.spots;
   if (!spots.length) {
     $('#openSpots').replaceChildren(h('p', { class: 'small muted', text: d.now.phase === 'day' ? 'No open spots right now.' : 'Spots open up here on the event day, when check-in closes for each room.' }));
   } else {
-    const dates = [...new Set(spots.map((spot) => spot.slot.date || ''))].sort((a, b) => a.localeCompare(b));
+    const dates = openSpots.dates;
     const times = [...new Map(spots.map((spot) => [spot.slot.start, { start: spot.slot.start, startMin: spot.slot.startMin }])).values()]
       .sort((a, b) => a.startMin - b.startMin);
     const byCell = new Map();

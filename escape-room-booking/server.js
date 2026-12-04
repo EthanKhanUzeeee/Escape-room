@@ -2313,6 +2313,7 @@ function gamesData() {
       date: slot.date,
       start: slot.start,
       end: slot.end,
+      startMin: slot.startMin,
       rooms: Object.fromEntries(db.rooms.map((r) => {
         const g = gameFor(slot.id, r.id);
         return [r.id, { released: isReleased(slot, r.id), teams: roomTeams(slot.id, r.id), game: g ? gameView(g, ranks.get(g.id), now) : null }];

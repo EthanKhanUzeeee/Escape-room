@@ -205,7 +205,10 @@ button.stat:hover { border-color: var(--accent); }
 .pill-refunded { background: var(--surface-2); color: var(--ink-3); }
 .pill-due { background: var(--bad-soft); color: var(--bad); }
 .open-spots { display: flex; flex-wrap: wrap; gap: 8px; }
-#openSpots { display: block; overflow-x: auto; overscroll-behavior-inline: contain; }
+#openSpots { display: block; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin; scrollbar-color: var(--accent) var(--surface-2); }
+#openSpots::-webkit-scrollbar { height: 10px; }
+#openSpots::-webkit-scrollbar-track { border-radius: 99px; background: var(--surface-2); }
+#openSpots::-webkit-scrollbar-thumb { border: 2px solid var(--surface-2); border-radius: 99px; background: var(--accent); }
 .open-spot-schedule {
   display: grid;
   width: max-content;

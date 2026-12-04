@@ -53,13 +53,14 @@ body.gm { min-height: 100dvh; background: var(--bg); }
 @media (min-width: 1024px) {
   .gm-main {
     width: min(1540px, 100%);
-    grid-template-columns: minmax(270px, 1.05fr) minmax(310px, 1.15fr) minmax(260px, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 20px;
     padding: 22px max(22px, env(safe-area-inset-right, 0px)) calc(28px + env(safe-area-inset-bottom, 0px)) max(22px, env(safe-area-inset-left, 0px));
   }
-  .gm-soundboard { grid-column: 1; grid-row: 1; position: sticky; top: 78px; }
-  .gm-card { grid-column: 2; grid-row: 1; position: sticky; top: 78px; }
-  .gm-day { grid-column: 3; grid-row: 1; align-self: stretch; max-height: calc(100dvh - 100px); overflow: auto; }
+  .gm-soundboard { grid-column: 1; grid-row: 1 / span 2; align-self: stretch; position: sticky; top: 78px; }
+  .gm-day { grid-column: 2; grid-row: 1; max-height: min(38dvh, 440px); min-height: 220px; overflow: hidden; }
+  .gm-card { grid-column: 2; grid-row: 2; }
+  .gm-slots { flex: 1; min-height: 0; overflow-y: auto; padding-right: 3px; }
   .gm-sound-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
   .gm-sound-tile { min-height: 0; padding: 7px; gap: 8px; }
   .gm-sound-toolbar { gap: 1px; }
@@ -67,7 +68,7 @@ body.gm { min-height: 100dvh; background: var(--bg); }
   .gm-sound-edit { font-size: 18px; }
   .gm-sound-title { font-size: clamp(10px, 1vw, 14px); }
   .gm-sound-times { gap: 4px; font-size: 9px; }
-  .gm-slot-row { grid-template-columns: 58px minmax(0, 1fr) auto; gap: 6px; padding: 8px; font-size: 12px; }
+  .gm-slot-row { grid-template-columns: 65px minmax(0, 1fr) auto; gap: 8px; padding: 9px; font-size: 12px; }
   .gm-slot-time, .gm-slot-state { font-size: 11px; }
 }
 
@@ -258,6 +259,7 @@ body.gm { min-height: 100dvh; background: var(--bg); }
 
 .gm-day-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .gm-day-head h2 { font: 800 22px/1.1 var(--font-display); }
+.gm-booking-context { margin: 4px 0 0; color: var(--ink-3); font-size: 12px; }
 .gm-slots { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .gm-slot-row {
   display: grid;
@@ -277,6 +279,10 @@ body.gm { min-height: 100dvh; background: var(--bg); }
 }
 .gm-slot-row:hover { background: var(--surface-2); }
 .gm-slot-row[aria-current="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.gm-slot-row.is-current-time { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.gm-slot-row.is-current-time .gm-slot-who { color: var(--ink); }
+.gm-slot-row.is-current-time .gm-slot-time { color: var(--accent); }
+.gm-now-tag { display: inline-block; margin-left: 5px; padding: 2px 4px; border-radius: 4px; background: var(--accent); color: var(--bg); font: 700 9px/1 var(--font-body); letter-spacing: .04em; vertical-align: 1px; }
 .gm-slot-time { color: var(--ink-2); font-size: 13px; }
 .gm-slot-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .gm-slot-state { font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
