@@ -61,13 +61,6 @@ body.gm { min-height: 100dvh; background: var(--bg); }
   .gm-day { grid-column: 2; grid-row: 1; max-height: min(38dvh, 440px); min-height: 220px; overflow: hidden; }
   .gm-card { grid-column: 2; grid-row: 2; }
   .gm-slots { flex: 1; min-height: 0; overflow-y: auto; padding-right: 3px; }
-  .gm-sound-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
-  .gm-sound-tile { min-height: 0; padding: 7px; gap: 8px; }
-  .gm-sound-toolbar { gap: 1px; }
-  .gm-sound-icon, .gm-sound-source { width: 16px; height: 23px; font-size: 14px; }
-  .gm-sound-edit { font-size: 18px; }
-  .gm-sound-title { font-size: clamp(10px, 1vw, 14px); }
-  .gm-sound-times { gap: 4px; font-size: 9px; }
   .gm-slot-row { grid-template-columns: 65px minmax(0, 1fr) auto; gap: 8px; padding: 9px; font-size: 12px; }
   .gm-slot-time, .gm-slot-state { font-size: 11px; }
 }
@@ -156,6 +149,30 @@ body.gm { min-height: 100dvh; background: var(--bg); }
 .gm-sound-clear { justify-self: start; padding: 0; border: 0; background: none; color: #d4cbd9; font-size: 11px; text-decoration: underline; cursor: pointer; }
 .gm-sound-player { position: fixed; z-index: -1; left: -10000px; top: 0; width: 200px; height: 200px; overflow: hidden; pointer-events: none; }
 .gm-sound-player iframe { display: block; width: 200px; height: 200px; border: 0; }
+@media (min-width: 1024px) {
+  .gm-soundboard { height: calc(100dvh - 100px); max-height: calc(100dvh - 100px); overflow: hidden; }
+  .gm-sound-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: minmax(118px, auto);
+    gap: 9px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 5px;
+    scrollbar-width: thin;
+    scrollbar-color: #786c80 #242227;
+  }
+  .gm-sound-grid::-webkit-scrollbar { width: 8px; }
+  .gm-sound-grid::-webkit-scrollbar-track { border-radius: 99px; background: #242227; }
+  .gm-sound-grid::-webkit-scrollbar-thumb { border: 2px solid #242227; border-radius: 99px; background: #786c80; }
+  .gm-sound-tile { min-height: 118px; aspect-ratio: auto; padding: 9px; gap: 7px; }
+  .gm-sound-toolbar { gap: 2px; }
+  .gm-sound-icon, .gm-sound-source { width: 20px; height: 24px; font-size: 15px; }
+  .gm-sound-edit { font-size: 20px; }
+  .gm-sound-title { min-width: 0; font-size: clamp(11px, 1vw, 15px); }
+  .gm-sound-times { gap: 4px; font-size: 10px; }
+  .gm-sound-seek { margin-top: -6px; }
+}
 @media (max-width: 1023px) {
   .gm-soundboard { order: 2; }
   .gm-card { order: 1; }
