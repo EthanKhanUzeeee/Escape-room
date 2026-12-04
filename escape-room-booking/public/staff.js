@@ -641,26 +641,35 @@ function renderStandby() {
   if (!spots.length) {
     $('#openSpots').replaceChildren(h('p', { class: 'small muted', text: d.now.phase === 'day' ? 'No open spots right now.' : 'Spots open up here on the event day, when check-in closes for each room.' }));
   } else {
-    const byDate = new Map();
+    const dates = [...new Set(spots.map((spot) => spot.slot.date || ''))].sort((a, b) => a.localeCompare(b));
+    const times = [...new Map(spots.map((spot) => [spot.slot.start, { start: spot.slot.start, startMin: spot.slot.startMin }])).values()]
+      .sort((a, b) => a.startMin - b.startMin);
+    const byCell = new Map();
     for (const spot of spots) {
-      const date = spot.slot.date || '';
-      if (!byDate.has(date)) byDate.set(date, []);
-      byDate.get(date).push(spot);
+      const key = `${spot.slot.date || ''}|${spot.slot.start}`;
+      if (!byCell.has(key)) byCell.set(key, []);
+      byCell.get(key).push(spot);
     }
-    const dateSections = [...byDate.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([date, dateSpots]) => {
-        const buttons = dateSpots.map((o) => h('button', {
-          type: 'button',
-          class: 'open-spot',
-          onclick: () => openRoom(o.slot.id, o.room.id),
-          text: `${timeLabel(o.slot.start)} · ${o.room.name} · ${o.free} open${o.released ? '' : ' (unbooked)'}`,
-        }));
-        return h('section', { class: 'open-spot-date' },
-          h('h3', { class: 'open-spot-date-title', text: dateTag(date) }),
-          h('div', { class: 'open-spot-grid' }, buttons));
-      });
-    $('#openSpots').replaceChildren(...dateSections);
+    const schedule = h('div', { class: 'open-spot-schedule', role: 'region', 'aria-label': 'Open spots by date and time' });
+    schedule.style.gridTemplateColumns = `minmax(90px, .55fr) repeat(${dates.length}, minmax(210px, 1fr))`;
+    schedule.append(
+      h('div', { class: 'open-spot-head-cell', text: 'Time' }),
+      ...dates.map((date) => h('div', { class: 'open-spot-head-cell', text: dateTag(date) })));
+    times.forEach((time, rowIndex) => {
+      const stripe = rowIndex % 2 ? ' is-striped' : '';
+      schedule.append(h('div', { class: `open-spot-time-cell${stripe}`, text: timeLabel(time.start) }));
+      for (const date of dates) {
+        const roomButtons = (byCell.get(`${date}|${time.start}`) || []).map((o) =>
+          h('button', {
+            type: 'button',
+            class: 'open-spot-cell-button',
+            onclick: () => openRoom(o.slot.id, o.room.id),
+            title: `${o.room.name} · ${o.free} open${o.released ? '' : ' · unbooked'}`,
+          }, h('span', { class: 'open-spot-room', text: o.room.name }), h('span', { class: 'open-spot-count', text: `${o.free} open` })));
+        schedule.append(h('div', { class: `open-spot-cell${stripe}` }, roomButtons));
+      }
+    });
+    $('#openSpots').replaceChildren(schedule);
   }
   $('#wSize').max = String(d.settings.roomCapacity);
   if (!$('#wPaid').value) $('#wPaid').placeholder = String(d.settings.pricePerPlayer);
