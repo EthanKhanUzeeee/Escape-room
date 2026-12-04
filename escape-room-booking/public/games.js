@@ -9,7 +9,7 @@ const ROOM_KEY = 'escape-room:gm-room';
 const SOUNDBOARD_KEY = 'escape-room:gm-soundboard';
 const SOUNDBOARD_DB = 'escape-room:gm-audio';
 const SOUNDBOARD_TILES = 6;
-const G = { data: null, sig: '', receivedAt: 0, roomId: null, slotId: null, pinned: false, busy: false, wake: null, deleteArmed: null, settling: 0, editing: null };
+const G = { data: null, sig: '', receivedAt: 0, roomId: null, slotId: null, pinned: false, busy: false, wake: null, deleteArmed: null, settling: 0, editing: null, remainingDraft: null };
 const SB = { tiles: [], players: new Map(), tileEls: [], playBtns: [], statusEls: [], playerEls: [], dbPromise: null, memoryFiles: new Map() };
 
 bind();
@@ -484,21 +484,60 @@ function controls(cell, slot) {
         actionButton('Gave up', 'btn-danger', () => giveUp(g))));
   }
   if (g.status === 'paused') {
+    const remainingInput = h('input', {
+      id: 'remainingTimeInput',
+      type: 'text',
+      inputmode: 'numeric',
+      maxlength: 6,
+      placeholder: '22:00',
+      value: G.remainingDraft && G.remainingDraft.id === g.id
+        ? G.remainingDraft.value
+        : clock(Math.max(0, g.limitMs - g.playedMs)),
+      'aria-label': 'Remaining countdown time in minutes and seconds',
+    });
+    remainingInput.addEventListener('input', () => {
+      formatRemainingInput(remainingInput, false);
+      G.remainingDraft = { id: g.id, value: remainingInput.value };
+    });
+    remainingInput.addEventListener('blur', () => {
+      formatRemainingInput(remainingInput, true);
+      G.remainingDraft = { id: g.id, value: remainingInput.value };
+    });
     return h('div', { class: 'gm-controls' },
       h('div', { class: 'gm-time-adjust' },
         h('span', { class: 'small muted', text: `Remaining ${clock(Math.max(0, g.limitMs - g.playedMs))}` }),
-        actionButton('− 1 sec', '', () => act(url('time-adjust'), { delta: -1 }, 'Removed one second from the remaining time.')),
-        actionButton('+ 1 sec', '', () => act(url('time-adjust'), { delta: 1 }, 'Added one second to the remaining time.'))),
-      actionButton('Resume', 'btn-primary gm-big', () => act(url('resume'), {}, 'Resumed.')),
+        actionButton('− 1 sec', '', () => { G.remainingDraft = null; return act(url('time-adjust'), { delta: -1 }, 'Removed one second from the remaining time.'); }),
+        actionButton('+ 1 sec', '', () => { G.remainingDraft = null; return act(url('time-adjust'), { delta: 1 }, 'Added one second to the remaining time.'); })),
+      h('div', { class: 'gm-time-entry' },
+        h('label', { for: 'remainingTimeInput', text: 'Set remaining time (MM:SS)' }),
+        remainingInput,
+        actionButton('Set time', 'btn-small', async () => {
+          const value = remainingInput.value.trim();
+          if (!/^\d{1,3}:[0-5]\d$/.test(value)) {
+            toast('Enter the remaining time as minutes:seconds, such as 22:00.', 'bad');
+            remainingInput.focus();
+            return;
+          }
+          const result = await act(url('time-set'), { remaining: value }, `Remaining time set to ${value}.`);
+          if (result) G.remainingDraft = null;
+        })),
+      actionButton('Resume', 'btn-primary gm-big', () => { G.remainingDraft = null; return act(url('resume'), {}, 'Resumed.'); }),
       h('div', { class: 'gm-row' },
-        actionButton('Stop · team opened the exit', 'gm-stop', () => act(url('stop'), {}, (d) => escapedToast(d, g.id))),
-        actionButton('Gave up', 'btn-danger', () => giveUp(g))));
+        actionButton('Stop · team opened the exit', 'gm-stop', () => { G.remainingDraft = null; return act(url('stop'), {}, (d) => escapedToast(d, g.id)); }),
+        actionButton('Gave up', 'btn-danger', () => { G.remainingDraft = null; return giveUp(g); })));
   }
   return h('div', { class: 'gm-controls' },
     h('div', { class: 'gm-row' },
       g.canUndo ? actionButton(g.status === 'escaped' ? 'Undo stop' : 'Undo gave up', '', () => act(url('undo'), {}, 'Undone. The countdown carries on.')) : null,
       actionButton('Edit result', '', () => openEdit(g, slot))),
     g.canUndo ? h('p', { class: 'small faint', text: 'Tapped by mistake? Undo puts the game back on the clock, counting the time since Start.' }) : null);
+}
+
+function formatRemainingInput(input, onBlur) {
+  const digits = input.value.replace(/\D/g, '').slice(0, 5);
+  if (!digits) return;
+  if (digits.length >= 3) input.value = `${digits.slice(0, -2)}:${digits.slice(-2)}`;
+  else if (onBlur) input.value = `0:${digits.padStart(2, '0')}`;
 }
 
 function cluesBlock(g, max) {

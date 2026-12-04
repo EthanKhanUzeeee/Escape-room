@@ -156,6 +156,9 @@ body.gm { min-height: 100dvh; background: var(--bg); }
 .gm-controls { display: grid; gap: 10px; }
 .gm-time-adjust { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .gm-time-adjust .small { margin-right: auto; }
+.gm-time-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: end; }
+.gm-time-entry label { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.gm-time-entry input { min-width: 0; min-height: 42px; padding: 7px 10px; font: 700 20px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
 .gm-big { width: 100%; min-height: 64px; border-radius: 14px; font-size: 19px; white-space: normal; text-align: center; }
 .gm-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .gm-row .btn { min-height: 50px; white-space: normal; text-align: center; }

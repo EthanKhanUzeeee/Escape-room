@@ -2146,6 +2146,13 @@ async function gameAction(req, res, id, action) {
     const remaining = Math.max(0, g.limitMs - played);
     g.limitMs = played + Math.max(0, remaining + body.delta * 1000);
     g.editedAt = new Date(now).toISOString();
+  } else if (action === 'time-set') {
+    need(g.status === 'paused', 'Pause the game before setting its remaining time.');
+    const m = String(body.remaining || '').trim().match(/^(\d{1,3}):([0-5]\d)$/);
+    if (!m) throw httpError(400, 'Enter the remaining time as minutes:seconds, such as 22:00.');
+    const remaining = (Number(m[1]) * 60 + Number(m[2])) * 1000;
+    g.limitMs = playedMs(g, now) + remaining;
+    g.editedAt = new Date(now).toISOString();
   } else if (action === 'resume') {
     need(g.status === 'paused', g.status === 'running' ? 'The game is already running.' : endedMessage(g));
     g.pausedMs += now - Date.parse(g.pausedAt);
@@ -2293,7 +2300,7 @@ async function routeApi(req, res, p) {
     if ((mm = p.match(new RegExp(`^/api/staff/games/${ID}(/[a-z-]+)?$`)))) {
       const [, id, sub] = mm;
       if (m === 'DELETE' && !sub) return deleteGame(res, id);
-      if (m === 'POST' && ['/pause', '/resume', '/stop', '/giveup', '/undo', '/clue', '/edit', '/time-adjust'].includes(sub)) return gameAction(req, res, id, sub.slice(1));
+      if (m === 'POST' && ['/pause', '/resume', '/stop', '/giveup', '/undo', '/clue', '/edit', '/time-adjust', '/time-set'].includes(sub)) return gameAction(req, res, id, sub.slice(1));
     }
     if (m === 'GET' && p === '/api/staff/export.csv') return exportCsv(res);
     if (m === 'PUT' && p === '/api/staff/settings') return updateSettings(req, res);
