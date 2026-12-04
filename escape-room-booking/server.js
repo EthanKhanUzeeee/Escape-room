@@ -194,6 +194,8 @@ function normalizeDb(raw) {
     settings.roomsRenamed = true;
   }
   const bookings = Array.isArray(raw.bookings) ? raw.bookings : [];
+  const playerRequests = Array.isArray(raw.playerRequests) ? raw.playerRequests : [];
+  const modificationAudit = Array.isArray(raw.modificationAudit) ? raw.modificationAudit : [];
   const walkins = Array.isArray(raw.walkins) ? raw.walkins : [];
   // Preserve existing single-day bookings when slot identifiers gain their event date.
   for (const b of bookings) if (b.slotId && /^\d{4}$/.test(b.slotId) && settings.eventDate) b.slotId = `${settings.eventDate}-${b.slotId}`;
@@ -223,6 +225,8 @@ function normalizeDb(raw) {
     settings,
     rooms,
     bookings,
+    playerRequests,
+    modificationAudit,
     walkins,
     extraSlots: Array.isArray(raw.extraSlots) ? raw.extraSlots.filter((s) => s && typeof s.id === 'string' && DATE_RE.test(s.date) && /^\d{2}:\d{2}$/.test(s.start) && /^\d{2}:\d{2}$/.test(s.end)) : [],
     releases: raw.releases && typeof raw.releases === 'object' ? raw.releases : {},
@@ -390,6 +394,9 @@ async function migrateFilesToGoogle() {
   for (const b of db.bookings) {
     if (b.receiptFile) b.receiptFile = await move(b.receiptFile, `receipt-${b.code}`, b.receiptType);
   }
+  for (const r of db.playerRequests) {
+    if (r.receiptFile) r.receiptFile = await move(r.receiptFile, `addition-${r.id}`, r.receiptType);
+  }
   if (db.settings.poster) db.settings.poster = await move(db.settings.poster, 'poster', 'image/jpeg');
   for (const r of db.rooms) if (r.image) r.image = await move(r.image, `room-${r.id}`, 'image/jpeg');
 }
@@ -534,6 +541,12 @@ function addDays(iso, days) {
   return d.toISOString().slice(0, 10);
 }
 
+function referenceUsed(referenceNo, { bookingId = null, requestId = null } = {}) {
+  const ref = String(referenceNo || '').trim().toLowerCase();
+  return !!ref && (db.bookings.some((b) => b.id !== bookingId && String(b.referenceNo || '').trim().toLowerCase() === ref)
+    || db.playerRequests.some((r) => r.id !== requestId && String(r.referenceNo || '').trim().toLowerCase() === ref));
+}
+
 function eventDates() {
   const start = db.settings.eventDate;
   const end = db.settings.eventEndDate || start;
@@ -595,17 +608,20 @@ function roomState(slot, roomId, excludeBookingId) {
   const cap = db.settings.roomCapacity;
   const bs = liveBookings(slot.id, roomId).filter((b) => b.id !== excludeBookingId);
   const walk = sum(placedWalkins(slot.id, roomId), (w) => w.size);
-  const booked = sum(bs, (b) => b.spots);
+  const pendingAdds = db.playerRequests.filter((r) => r.slotId === slot.id && r.roomId === roomId && r.status === 'pending'
+    && r.bookingId !== excludeBookingId);
+  const additionsHeld = sum(pendingAdds, (r) => r.spots);
+  const booked = sum(bs, (b) => b.spots) + additionsHeld;
   const released = isReleased(slot, roomId);
-  const heldAtDoor = sum(bs, (b) => (b.type === 'private' ? b.spots : checkedInCount(b)));
+  const heldAtDoor = sum(bs, (b) => (b.type === 'private' ? b.spots : checkedInCount(b))) + additionsHeld;
   const onlineFree = Math.max(0, cap - booked - walk);
   return {
     capacity: cap,
     booked,
-    players: sum(bs, (b) => b.players.length) + walk,
+    players: sum(bs, (b) => b.players.length) + sum(pendingAdds, (r) => r.players.length) + walk,
     walkins: walk,
     checkedIn: sum(bs, checkedInCount) + walk,
-    toReview: bs.filter((b) => b.payment === 'pending').length,
+    toReview: bs.filter((b) => b.payment === 'pending').length + pendingAdds.length,
     hasPrivate: bs.some((b) => b.type === 'private'),
     released,
     onlineFree,
@@ -779,6 +795,14 @@ function renderEmail(rec) {
   if (rec.kind === 'start-reminder') return renderStartReminder(b, slotById(x.slotId) || slotById(b.slotId));
   if (rec.kind === 'custom') return renderCustomEmail(b, x);
   if (rec.kind === 'walkin-alert') return renderWalkinAlert(x.name || 'there', slotById(x.slotId), roomById(x.roomId));
+  if (rec.kind === 'player-add-code') {
+    return {
+      subject: `Verify your booking changes: ${b.code}`,
+      html: emailLayout('Confirm it’s you', `<p style="font-size:15px;line-height:1.6">Use this one-time code to request players for booking ${esc(b.code)}:</p><p style="font:800 28px Consolas,monospace;letter-spacing:6px">${esc(x.code)}</p><p class="small">It expires in 10 minutes. If you didn’t request it, you can ignore this email.</p>`),
+      text: `Your one-time code for booking ${b.code} is ${x.code}. It expires in 10 minutes.`,
+      cidMap: {},
+    };
+  }
   if (rec.kind === 'test') {
     return { subject: `Test email from ${db.settings.eventName}`, html: emailLayout('Email is working', '<p style="font-size:15px">Tickets and alerts will be sent from this address.</p>'), text: 'Email is working.', cidMap: {} };
   }
@@ -1006,6 +1030,19 @@ function sheetRows() {
       });
     });
   }
+  for (const r of db.playerRequests) {
+    const b = db.bookings.find((x) => x.id === r.bookingId);
+    if (!b) continue;
+    const slot = slotById(r.slotId);
+    const room = roomById(r.roomId);
+    r.players.forEach((p, i) => rows.push({
+      k: [slotOrder[r.slotId] ?? 99, roomOrder[r.roomId] ?? 9, 0, bookingLabel(b).toLowerCase(), r.createdAt, 100 + i],
+      cells: [slot ? dateLabel(slot.date) : '', slot ? timeLabel(slot.start) : '', room ? room.name : '', `${bookingLabel(b)} (additional)`, p.name, '', 'Additional players', `${b.code}-ADD-${r.id}`, b.phone, b.email,
+        r.status === 'pending' ? 'Additional payment to review' : r.status === 'approved' ? 'Additional players approved' : 'Additional players rejected',
+        p.inAt ? new Date(p.inAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: db.settings.timezone }) : '',
+        i === 0 ? r.amount : '', i === 0 ? r.referenceNo : '', i === 0 && r.receiptFile ? `${baseUrl()}/api/staff/player-requests/${r.id}/receipt` : '', ''],
+    }));
+  }
   for (const w of db.walkins.filter((x) => x.status === 'placed' && x.placed)) {
     const slot = slotById(w.placed.slotId);
     const room = roomById(w.placed.roomId);
@@ -1128,10 +1165,13 @@ function ticketView(b) {
   const room = roomById(b.roomId);
   const others = slot ? liveBookings(slot.id, b.roomId).filter((x) => x.id !== b.id) : [];
   const st = slot ? roomState(slot, b.roomId) : null;
+  const additions = db.playerRequests.filter((r) => r.bookingId === b.id);
+  const confirmedPlayers = additions.filter((r) => r.status === 'approved').flatMap((r) => r.players);
   return {
     code: b.code, type: b.type, teamName: b.teamName, label: bookingLabel(b), leaderName: b.leaderName,
     email: b.email, phone: b.phone,
-    players: b.players.map((p) => ({ name: p.name, checkedIn: !!p.inAt })),
+    players: [...b.players, ...confirmedPlayers].map((p) => ({ name: p.name, checkedIn: !!p.inAt })),
+    playerRequests: additions.map((r) => ({ players: r.players.map((p) => p.name), amount: r.amount, status: r.status, rejectReason: r.rejectReason || '' })),
     amount: b.amount, payment: b.payment, rejectReason: b.rejectReason || '', referenceNo: b.referenceNo,
     slot: slot ? { id: slot.id, start: slot.start, end: slot.end } : null,
     room: room ? publicRoom(room) : null,
@@ -1145,7 +1185,7 @@ function ticketView(b) {
     event: {
       eventName: db.settings.eventName, hostName: db.settings.hostName, eventDate: slot ? slot.date : db.settings.eventDate, venue: db.settings.venue,
       venueAddress: db.settings.venueAddress, mapUrl: db.settings.mapUrl, currency: db.settings.currency, arriveBefore: db.settings.arriveBefore,
-      paymentInstructions: db.settings.paymentInstructions, contactInfo: db.settings.contactInfo,
+      paymentInstructions: db.settings.paymentInstructions, contactInfo: db.settings.contactInfo, pricePerPlayer: db.settings.pricePerPlayer,
     },
   };
 }
@@ -1234,6 +1274,7 @@ async function handleBook(req, res) {
     contact = { kind, value };
   }
   const referenceNo = text(b.referenceNo, 60, { required: true, label: 'Reference number' });
+  if (referenceUsed(referenceNo)) throw httpError(409, 'That payment reference has already been used.');
   const receipt = decodeUpload(b.receipt, { label: 'payment receipt' });
 
   // From here on everything is synchronous, so two people can't take the same spots.
@@ -1281,11 +1322,104 @@ function findByToken(token) {
   return b;
 }
 
+function ownerCodeDigest(salt, code) {
+  return crypto.createHmac('sha256', salt).update(code).digest('hex');
+}
+
+async function sendPlayerRequestCode(req, res, token) {
+  const b = findByToken(token);
+  if (b.payment !== 'approved') throw httpError(409, 'Only a confirmed booking can request players.');
+  if (b.players.some((p) => p.inAt)) throw httpError(409, 'Checked-in bookings can’t be changed online.');
+  const previous = Number(b.playerCodeSentAt || 0);
+  if (Date.now() - previous < 60_000) throw httpError(429, 'Wait a minute before requesting another code.');
+  if (mailMode() === 'preview') throw httpError(503, 'Email verification is unavailable. Please contact the organizers.');
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+  const salt = crypto.randomBytes(24).toString('hex');
+  b.playerCodeSalt = salt;
+  b.playerCodeHash = ownerCodeDigest(salt, code);
+  b.playerCodeExpiresAt = Date.now() + 10 * 60_000;
+  b.playerCodeSentAt = Date.now();
+  b.playerCodeAttempts = 0;
+  saveDb();
+  const rec = { id: newId(), kind: 'player-add-code', to: b.email, bookingId: b.id, extra: { code }, createdAt: new Date().toISOString(), status: 'saved', attempts: 0 };
+  const result = await deliver(rec);
+  if (result.status !== 'sent') {
+    b.playerCodeHash = '';
+    b.playerCodeSalt = '';
+    b.playerCodeExpiresAt = 0;
+    saveDb();
+    throw httpError(503, 'We couldn’t send the verification email. Please contact the organizers.');
+  }
+  json(res, 200, { sent: true, emailHint: b.email.replace(/^(.).*(@.*)$/, '$1•••$2') });
+}
+
+async function handlePlayerRequest(req, res, token) {
+  const b = findByToken(token);
+  const body = await readJson(req);
+  if (b.payment !== 'approved') throw httpError(409, 'Only a confirmed booking can request players.');
+  if (b.players.some((p) => p.inAt)) throw httpError(409, 'Checked-in bookings can’t be changed online.');
+  if (db.playerRequests.some((r) => r.bookingId === b.id && r.status === 'pending')) throw httpError(409, 'An additional-player request is already waiting for review.');
+  if (b.type === 'team' || b.type === 'solo') throw httpError(409, 'This booking type can’t add players.');
+  const code = String(body.code || '').trim();
+  if (!/^\d{6}$/.test(code) || !b.playerCodeHash || Date.now() > Number(b.playerCodeExpiresAt || 0)) throw httpError(401, 'Request a new email verification code and try again.');
+  b.playerCodeAttempts = Number(b.playerCodeAttempts || 0) + 1;
+  const expected = Buffer.from(b.playerCodeHash, 'hex');
+  const actual = Buffer.from(ownerCodeDigest(b.playerCodeSalt, code), 'hex');
+  if (b.playerCodeAttempts > 5 || expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+    if (b.playerCodeAttempts >= 5) b.playerCodeHash = '';
+    saveDb();
+    throw httpError(401, 'That verification code is not correct or has expired.');
+  }
+  const additions = Array.isArray(body.players) ? body.players : [];
+  if (!additions.length || additions.length > 6 - b.players.length) throw httpError(400, `Enter between 1 and ${Math.max(0, 6 - b.players.length)} new player names.`);
+  const names = additions.map((n, i) => text(n, 80, { required: true, label: `New player ${i + 1}'s name` }));
+  const free = b.type === 'private' ? 6 - b.players.length : roomState(slotById(b.slotId), b.roomId, null).onlineFree;
+  if (names.length > free) throw httpError(409, `Only ${free} additional ${free === 1 ? 'spot is' : 'spots are'} available.`);
+  const amount = b.type === 'private' ? 0 : Math.round(names.length * db.settings.pricePerPlayer * 100) / 100;
+  let referenceNo = '';
+  let receipt = null;
+  if (amount > 0) {
+    referenceNo = text(body.referenceNo, 60, { required: true, label: 'Reference number' });
+    if (referenceUsed(referenceNo)) throw httpError(409, 'That payment reference has already been used.');
+    receipt = decodeUpload(body.receipt, { label: 'payment receipt' });
+  }
+  // Insert synchronously before uploading the receipt so concurrent requests cannot consume the same seats.
+  const request = {
+    id: newId(), bookingId: b.id, slotId: b.slotId, roomId: b.roomId, type: b.type,
+    players: names.map((name) => ({ id: crypto.randomBytes(4).toString('hex'), name, inAt: null })),
+    spots: b.type === 'private' ? 0 : names.length, amount, referenceNo, receiptFile: null,
+    receiptType: receipt ? receipt.type : '', receiptName: receipt ? receipt.originalName : '',
+    payment: amount ? 'pending' : 'none', status: 'pending', createdAt: new Date().toISOString(),
+  };
+  db.playerRequests.push(request);
+  if (amount) {
+    try {
+      request.receiptFile = await putBlob(`addition-${b.code}-${request.id}.${receipt.ext}`, receipt.buf, receipt.type);
+    } catch (err) {
+      db.playerRequests.splice(db.playerRequests.indexOf(request), 1);
+      throw err;
+    }
+  }
+  b.playerCodeHash = '';
+  b.playerCodeSalt = '';
+  b.playerCodeExpiresAt = 0;
+  db.modificationAudit.unshift({
+    id: newId(), bookingId: b.id, requestId: request.id, action: 'requested',
+    players: request.players.map((p) => p.name), amount: request.amount,
+    referenceNo: request.referenceNo || '', reason: '', at: request.createdAt,
+  });
+  if (db.modificationAudit.length > 2000) db.modificationAudit.length = 2000;
+  saveDb();
+  scheduleSync();
+  json(res, 201, { request: { id: request.id, players: request.players.map((p) => p.name), amount, status: request.status } });
+}
+
 async function handleReupload(req, res, token) {
   const b = findByToken(token);
   if (b.payment !== 'rejected') throw httpError(409, 'This booking isn’t waiting for a new receipt.');
   const body = await readJson(req);
   const referenceNo = text(body.referenceNo, 60, { required: true, label: 'Reference number' });
+  if (referenceUsed(referenceNo, { bookingId: b.id })) throw httpError(409, 'That payment reference has already been used.');
   const receipt = decodeUpload(body.receipt, { label: 'payment receipt' });
   const slot = slotById(b.slotId);
   const check = () => (slot ? fitProblem(b.type, b.players.length, slot, b.roomId, b.id) : 'That time slot no longer exists.');
@@ -1398,6 +1532,12 @@ function staffData() {
     rooms: db.rooms.map(publicRoom),
     slots: slots.map((slot) => ({ ...slot, rooms: Object.fromEntries(db.rooms.map((r) => [r.id, roomState(slot, r.id)])) })),
     bookings: [...db.bookings].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(staffBooking),
+    playerRequests: db.playerRequests.map((r) => {
+      const { receiptFile, ...rest } = r;
+      const booking = db.bookings.find((x) => x.id === r.bookingId);
+      return { ...rest, hasReceipt: !!receiptFile, bookingLabel: booking ? bookingLabel(booking) : 'Deleted booking', bookingCode: booking ? booking.code : '' };
+    }),
+    modificationAudit: db.modificationAudit.slice(0, 500),
     walkins: [...db.walkins].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     releases: db.releases,
     gameCount: db.games.length,
@@ -1431,6 +1571,69 @@ function findBooking(id) {
   const b = db.bookings.find((x) => x.id === id);
   if (!b) throw httpError(404, 'That booking no longer exists.');
   return b;
+}
+
+async function updateGroupNames(req, res, id) {
+  const b = findBooking(id);
+  if (b.type !== 'group') throw httpError(409, 'Only Small Group / Solo bookings can be edited here.');
+  const body = await readJson(req);
+  if (!Array.isArray(body.players) || body.players.length !== b.players.length) {
+    throw httpError(400, 'Submit one name for every player in this booking.');
+  }
+  const names = body.players.map((name, i) => text(name, 80, { required: true, label: `Player ${i + 1}'s name` }));
+  const teamName = text(body.teamName, 60, { label: 'Team name' });
+  if (teamName && teamName.toLowerCase() !== String(b.teamName || '').toLowerCase() && db.bookings.some((x) => x.id !== b.id && x.payment !== 'rejected' && x.teamName
+    && x.teamName.toLowerCase() === teamName.toLowerCase())) {
+    throw httpError(409, 'Another booking already uses that team name.');
+  }
+  const previousPlayers = b.players.map((p) => p.name);
+  const previousTeamName = b.teamName || '';
+  names.forEach((name, i) => { b.players[i].name = name; });
+  b.leaderName = names[0];
+  b.teamName = teamName;
+  b.updatedAt = new Date().toISOString();
+  db.modificationAudit.unshift({
+    id: newId(), bookingId: b.id, action: 'staff-edited',
+    players: names, previousPlayers, teamName, previousTeamName,
+    amount: 0, referenceNo: '', reason: '', at: b.updatedAt,
+  });
+  if (db.modificationAudit.length > 2000) db.modificationAudit.length = 2000;
+  saveDb();
+  scheduleSync();
+  json(res, 200, { data: staffData() });
+}
+
+async function reviewPlayerRequest(req, res, id) {
+  const r = db.playerRequests.find((x) => x.id === id);
+  if (!r) throw httpError(404, 'That additional-player request no longer exists.');
+  const b = findBooking(r.bookingId);
+  const body = await readJson(req);
+  const status = body.status;
+  if (!['approved', 'rejected'].includes(status)) throw httpError(400, 'Choose approve or reject.');
+  if (r.status !== 'pending') throw httpError(409, 'This request has already been reviewed.');
+  if (status === 'approved') {
+    if (b.players.some((p) => p.inAt)) throw httpError(409, 'This booking has checked-in players and cannot be modified.');
+    const slot = slotById(b.slotId);
+    if (!slot || slot.id !== r.slotId || b.roomId !== r.roomId) throw httpError(409, 'The booking moved after this request. Resolve the request before approving.');
+    const freeWithoutRequest = Math.max(0, roomState(slot, r.roomId).onlineFree + r.spots);
+    if (r.type !== 'private' && freeWithoutRequest < r.spots) throw httpError(409, 'There is no longer enough room capacity to approve this request.');
+    b.players.push(...r.players);
+    b.spots += r.spots;
+  }
+  r.status = status;
+  r.payment = status === 'approved' ? 'approved' : (r.amount ? 'rejected' : 'none');
+  r.rejectReason = status === 'rejected' ? text(body.reason, 300, { label: 'Reason' }) : '';
+  r.reviewedAt = new Date().toISOString();
+  r.updatedAt = r.reviewedAt;
+  db.modificationAudit.unshift({
+    id: newId(), bookingId: b.id, requestId: r.id, action: status,
+    players: r.players.map((p) => p.name), amount: r.amount, referenceNo: r.referenceNo || '',
+    reason: r.rejectReason, at: r.reviewedAt,
+  });
+  if (db.modificationAudit.length > 2000) db.modificationAudit.length = 2000;
+  saveDb();
+  scheduleSync();
+  json(res, 200, staffData());
 }
 
 function validatedContact(body) {
@@ -1500,6 +1703,9 @@ async function setPayment(req, res, id) {
   const body = await readJson(req);
   const status = body.status;
   if (!['pending', 'approved', 'rejected'].includes(status)) throw httpError(400, 'Unknown payment status.');
+  if (status !== 'approved' && db.playerRequests.some((r) => r.bookingId === b.id && r.status === 'pending')) {
+    throw httpError(409, 'Review the pending additional-player request before changing this booking’s payment.');
+  }
   if (status === b.payment) return json(res, 200, staffData());
   if (b.payment === 'rejected') {
     const slot = slotById(b.slotId);
@@ -1541,6 +1747,7 @@ async function setCheckin(req, res, id) {
 
 async function moveBooking(req, res, id) {
   const b = findBooking(id);
+  if (db.playerRequests.some((r) => r.bookingId === b.id && r.status === 'pending')) throw httpError(409, 'Review the pending additional-player request before moving this booking.');
   const body = await readJson(req);
   const slot = slotById(body.slotId);
   const room = roomById(body.roomId);
@@ -1573,8 +1780,12 @@ function deleteBooking(res, id) {
   const i = db.bookings.findIndex((x) => x.id === id);
   if (i < 0) throw httpError(404, 'That booking no longer exists.');
   const [b] = db.bookings.splice(i, 1);
+  const requests = db.playerRequests.filter((r) => r.bookingId === b.id);
+  db.playerRequests = db.playerRequests.filter((r) => r.bookingId !== b.id);
+  db.modificationAudit = db.modificationAudit.filter((r) => r.bookingId !== b.id);
   saveDb();
   if (b.receiptFile) deleteBlob(b.receiptFile);
+  for (const r of requests) if (r.receiptFile) deleteBlob(r.receiptFile);
   scheduleSync();
   json(res, 200, staffData());
 }
@@ -1588,9 +1799,11 @@ function deleteBooking(res, id) {
 async function clearAllBookings(req, res) {
   const body = await readJson(req);
   if (body.confirm !== 'clear all bookings') throw httpError(400, 'Confirm before clearing all bookings.');
-  const receipts = db.bookings.map((b) => b.receiptFile).filter(Boolean);
+  const receipts = [...db.bookings.map((b) => b.receiptFile), ...db.playerRequests.map((r) => r.receiptFile)].filter(Boolean);
   const cleared = { bookings: db.bookings.length, walkins: db.walkins.length, emails: db.emails.length, games: db.games.length };
   db.bookings = [];
+  db.playerRequests = [];
+  db.modificationAudit = [];
   db.walkins = [];
   db.releases = {};
   db.emails = [];
@@ -2268,6 +2481,20 @@ function runAlerts() {
     emailLeaderAlert(b, slot, missing).catch((e) => console.error(e));
   }
 }
+
+async function servePlayerRequestReceipt(res, id) {
+  const r = db.playerRequests.find((x) => x.id === id);
+  if (!r || !r.receiptFile) throw httpError(404, 'This request has no receipt.');
+  const buf = await getBlob(r.receiptFile);
+  const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'application/pdf': '.pdf' }[r.receiptType] || '';
+  res.writeHead(200, {
+    'Content-Type': r.receiptType,
+    'Content-Disposition': `inline; filename="addition-${r.id}${ext}"`,
+    'Cache-Control': 'private, max-age=600',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(buf);
+}
 setInterval(runAlerts, 30 * 1000).unref();
 
 function runStartReminders() {
@@ -2324,6 +2551,8 @@ async function routeApi(req, res, p) {
   if (m === 'POST' && p === '/api/book') return handleBook(req, res);
   if (m === 'POST' && p === '/api/find') return handleFind(req, res);
   if ((mm = p.match(new RegExp(`^/api/ticket/${TOKEN}$`))) && m === 'GET') return json(res, 200, ticketView(findByToken(mm[1])));
+  if ((mm = p.match(new RegExp(`^/api/ticket/${TOKEN}/players/code$`))) && m === 'POST') return sendPlayerRequestCode(req, res, mm[1]);
+  if ((mm = p.match(new RegExp(`^/api/ticket/${TOKEN}/players$`))) && m === 'POST') return handlePlayerRequest(req, res, mm[1]);
   if ((mm = p.match(new RegExp(`^/api/ticket/${TOKEN}/contact$`))) && m === 'POST') return handleContactUpdate(req, res, mm[1]);
   if ((mm = p.match(new RegExp(`^/api/ticket/${TOKEN}/receipt$`))) && m === 'POST') return handleReupload(req, res, mm[1]);
   if (m === 'GET' && p === '/api/leaderboard') return jsonNow(res, 200, leaderboardData());
@@ -2375,11 +2604,14 @@ async function routeApi(req, res, p) {
       const [, id, sub] = mm;
       if (m === 'DELETE' && !sub) return deleteBooking(res, id);
       if (m === 'POST' && sub === '/payment') return setPayment(req, res, id);
+      if (m === 'PUT' && sub === '/names') return updateGroupNames(req, res, id);
       if (m === 'POST' && sub === '/contact') return updateBookingContact(req, res, id);
       if (m === 'POST' && sub === '/checkin') return setCheckin(req, res, id);
       if (m === 'POST' && sub === '/move') return moveBooking(req, res, id);
       if (m === 'POST' && sub === '/resend') return resendEmail(res, id);
     }
+    if ((mm = p.match(new RegExp(`^/api/staff/player-requests/${ID}/review$`))) && m === 'POST') return reviewPlayerRequest(req, res, mm[1]);
+    if ((mm = p.match(new RegExp(`^/api/staff/player-requests/${ID}/receipt$`))) && m === 'GET') return servePlayerRequestReceipt(res, mm[1]);
     if ((mm = p.match(new RegExp(`^/api/staff/walkins/${ID}(/[a-z]+)?$`)))) {
       const [, id, sub] = mm;
       if (m === 'DELETE' && !sub) return deleteWalkin(res, id);

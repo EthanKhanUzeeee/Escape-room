@@ -128,7 +128,8 @@ function renderAll() {
   const d = STAFF.data;
   $('#eventTitle').textContent = d.settings.eventName;
   document.title = `${d.settings.eventName} · Staff`;
-  const pending = d.bookings.filter((b) => b.payment === 'pending').length;
+  const pending = d.bookings.filter((b) => b.payment === 'pending').length
+    + (d.playerRequests || []).filter((r) => r.status === 'pending').length;
   $('#payBadge').hidden = !pending;
   $('#payBadge').textContent = String(pending);
   const waiting = d.walkins.filter((w) => w.status === 'waiting' || w.status === 'alerted').length;
@@ -139,6 +140,7 @@ function renderAll() {
   $('#clearCounts').textContent = `Now: ${plural(d.bookings.length, 'booking')}, ${plural(d.walkins.length, 'walk-in')}`;
   renderBoard();
   renderReview();
+  renderPlayerRequestReview();
   renderSlotFilter();
   renderBookings();
   renderStandby();
@@ -439,6 +441,45 @@ function renderBookingDrawer() {
     } catch (err) { toast(err.message, 'bad'); }
   });
 
+  let namesForm = null;
+  if (b.type === 'group') {
+    const playerInputs = b.players.map((player, i) => {
+      const input = h('input', { maxlength: '80', required: true, 'aria-label': `Player ${i + 1} name` });
+      input.value = player.name;
+      return h('div', { class: 'field' }, h('label', { text: `Player ${i + 1}${i === 0 ? ' (leader)' : ''}` }), input);
+    });
+    const teamInput = h('input', { maxlength: '60', 'aria-label': 'Team name', placeholder: 'Optional' });
+    teamInput.value = b.teamName || '';
+    namesForm = h('form', { class: 'stack-sm' },
+      h('h3', { text: 'Edit group names' }),
+      h('div', { class: 'field' }, h('label', { text: 'Team name' }), teamInput),
+      ...playerInputs,
+      h('p', { class: 'form-error', role: 'alert', hidden: true }),
+      h('button', { type: 'submit', class: 'btn btn-small btn-primary', text: 'Save names and team name' }));
+    namesForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!namesForm.reportValidity()) return;
+      const button = namesForm.querySelector('button[type="submit"]');
+      const error = namesForm.querySelector('.form-error');
+      error.hidden = true;
+      button.disabled = true;
+      try {
+        const result = await staffCall(`/api/staff/bookings/${b.id}/names`, {
+          method: 'PUT',
+          body: { teamName: teamInput.value, players: playerInputs.map((field) => field.querySelector('input').value) },
+        });
+        setStaffData(result.data);
+        renderBookingDrawer();
+        toast('Group names saved.');
+      } catch (err) {
+        error.textContent = err.message;
+        error.hidden = false;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   const foot = [];
   if (b.payment !== 'approved') foot.push(h('button', { type: 'button', class: 'btn btn-small btn-primary', text: 'Approve payment', onclick: () => payment(b, 'approved') }));
   if (b.payment !== 'rejected') foot.push(h('button', { type: 'button', class: 'btn btn-small btn-danger', text: 'Reject payment', onclick: () => { setTab('payments'); A.reviewIdx = reviewQueue().findIndex((x) => x.id === b.id); renderReview(); drawer.close(); } }));
@@ -452,6 +493,7 @@ function renderBookingDrawer() {
   drawerShell(b.code, b.label, h('p', { class: 'small' }, payPill(b.payment)), [
     receipt,
     h('dl', { class: 'summary' }, rows.flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { text: v })])),
+    namesForm,
     checkinCard(b, { showWhen: false }),
     h('div', { class: 'field' }, h('span', { class: 'label', text: 'Move to another room or time' }),
       moveDatePicker,
@@ -646,6 +688,46 @@ function renderStandby() {
         pill),
       h('div', { class: 'wl-actions' }, actions));
   }));
+}
+
+function renderPlayerRequestReview() {
+  const panel = $('#playerRequestReview');
+  const queue = (STAFF.data.playerRequests || []).filter((r) => r.status === 'pending').sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  if (!queue.length) {
+    panel.replaceChildren(h('div', { class: 'panel-head' }, h('h2', { text: 'Additional-player requests' })), h('p', { class: 'empty', text: 'No additional-player requests waiting.' }));
+    return;
+  }
+  const r = queue[0];
+  const receiptUrl = `/api/staff/player-requests/${r.id}/receipt`;
+  const receipt = r.hasReceipt
+    ? r.receiptType === 'application/pdf'
+      ? h('a', { class: 'receipt-pdf', href: receiptUrl, target: '_blank', rel: 'noopener' }, h('span', { class: 'pdf-badge', text: 'PDF' }), h('strong', { text: 'Open receipt PDF' }))
+      : h('a', { class: 'review-img', href: receiptUrl, target: '_blank', rel: 'noopener' }, h('img', { src: receiptUrl, alt: 'Additional-player payment receipt' }))
+    : h('p', { class: 'small muted', text: 'No additional payment is due for this request.' });
+  const reason = h('input', { type: 'text', maxlength: '300', placeholder: 'Optional reason', 'aria-label': 'Reason for rejecting additional players' });
+  const decide = async (status) => {
+    try {
+      setStaffData(await staffCall(`/api/staff/player-requests/${r.id}/review`, { method: 'POST', body: { status, reason: reason.value } }));
+      toast(status === 'approved' ? 'Additional players approved.' : 'Additional-player request rejected.');
+    } catch (err) { toast(err.message, 'bad'); }
+  };
+  panel.replaceChildren(
+    h('div', { class: 'panel-head' }, h('h2', { text: `Additional-player requests · ${queue.length} waiting` })),
+    h('div', { class: 'review' }, receipt, h('div', { class: 'review-info' },
+      h('p', { class: 'eyebrow mono', text: r.bookingCode }),
+      h('h3', { text: r.bookingLabel }),
+      h('p', { class: 'muted', text: `${whenLabel(r.slotId, r.roomId)} · ${r.players.map((p) => p.name).join(', ')}` }),
+      h('div', { class: 'expect' }, h('span', { class: 'eyebrow', text: 'Additional payment' }), h('strong', { text: staffMoney(r.amount) })),
+      r.referenceNo ? h('p', { class: 'small', text: `Reference no. ${r.referenceNo}` }) : null,
+      h('div', { class: 'contact-row' },
+        h('button', { type: 'button', class: 'btn btn-primary', text: 'Approve request', onclick: () => decide('approved') }),
+        reason,
+        h('button', { type: 'button', class: 'btn btn-danger', text: 'Reject request', onclick: () => decide('rejected') })))));
+  const audit = (STAFF.data.modificationAudit || []).slice(0, 20);
+  $('#modificationAudit').replaceChildren(
+    h('div', { class: 'panel-head' }, h('h2', { text: 'Modification audit' })),
+    audit.length ? h('ul', { class: 'small' }, audit.map((entry) => h('li', { text: `${new Date(entry.at).toLocaleString()} · ${entry.action === 'staff-edited' ? 'Staff edited booking' : entry.action} · ${entry.action === 'staff-edited' ? `${(entry.previousPlayers || []).join(', ')} → ${entry.players.join(', ')}; team "${entry.previousTeamName || '—'}" → "${entry.teamName || '—'}"` : `${(entry.players || []).join(', ')} · ${staffMoney(entry.amount || 0)}${entry.reason ? ` · ${entry.reason}` : ''}`}` })))
+      : h('p', { class: 'empty', text: 'No modification decisions recorded.' }));
 }
 
 async function addExtraSlot(e) {

@@ -109,6 +109,31 @@
           <button class="btn btn-primary" id="contactSave" type="submit">Save contact details</button>
         </form>
       </section>
+      <section id="addPlayersSection" hidden>
+        <h2 class="section-title">Request additional players</h2>
+        <p class="small muted" id="addPlayersInfo"></p>
+        <button class="btn" type="button" id="requestPlayerCode">Email me a verification code</button>
+        <p class="small muted" id="playerCodeSent" role="status" hidden></p>
+        <form id="addPlayersForm" class="stack-sm" novalidate hidden>
+          <div class="field"><label for="playerCode">Email verification code</label><input id="playerCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></div>
+          <div class="field"><label for="newPlayer1">New player name</label><input id="newPlayer1" maxlength="80" required></div>
+          <div class="field"><label for="newPlayer2">Additional name (optional)</label><input id="newPlayer2" maxlength="80"></div>
+          <div class="field"><label for="newPlayer3">Additional name (optional)</label><input id="newPlayer3" maxlength="80"></div>
+          <div class="field"><label for="newPlayer4">Additional name (optional)</label><input id="newPlayer4" maxlength="80"></div>
+          <div class="field"><label for="newPlayer5">Additional name (optional)</label><input id="newPlayer5" maxlength="80"></div>
+          <div class="field" id="additionPaymentFields">
+            <label for="additionRef">Payment reference</label><input id="additionRef" maxlength="60">
+            <label class="drop" id="additionDrop">
+              <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf" class="sr-only" aria-label="Additional players payment receipt">
+              <span class="drop-empty"><strong>Upload payment receipt</strong><span class="small muted">Image or PDF, up to 8 MB</span></span>
+              <span class="drop-filled" hidden><span data-thumb></span><span class="file-meta"><strong data-name></strong><span class="small muted" data-size></span><span class="link-btn small">Replace file</span></span></span>
+            </label>
+          </div>
+          <p class="form-error" id="addPlayersError" role="alert" hidden></p>
+          <button class="btn btn-primary" type="submit" id="addPlayersSubmit">Send request</button>
+        </form>
+        <div id="playerRequestStatus"></div>
+      </section>
       <section>
         <h2 class="section-title">Good to know</h2>
         <ul class="small muted rules">
