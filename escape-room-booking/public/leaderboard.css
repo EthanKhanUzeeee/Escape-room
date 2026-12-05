@@ -8,7 +8,7 @@
  */
 
 *, *::before, *::after { box-sizing: border-box; }
-html.tv-html { font-size: min(100vw / 120, 100vh / 67.5); }
+html.tv-html { font-size: clamp(11px, min(100vw / 120, 100vh / 67.5), 30px); }
 
 body.tv {
   display: flex; flex-direction: column; gap: 1.25rem;
@@ -217,14 +217,44 @@ body.tv.is-idle .tv-full { visibility: hidden; }
 
 /* -------------------------------------------- upright screens and phones */
 @media (max-aspect-ratio: 1/1) {
-  html.tv-html { font-size: max(14px, 100vw / 54); }
-  body.tv { height: auto; min-height: 100dvh; overflow: auto; padding: 1.25rem 1rem 2rem; }
+  html.tv-html { font-size: clamp(14px, min(100vw / 60, 100vh / 100), 24px); }
+  body.tv {
+    height: auto; min-height: 100dvh; overflow-x: hidden; overflow-y: auto;
+    padding: clamp(1rem, 2.5vw, 2rem) clamp(1rem, 4vw, 3rem) 2rem;
+    gap: clamp(1rem, 2.5vw, 1.75rem);
+  }
   .tv-head { grid-template-columns: 1fr auto; gap: 0.5rem 1rem; }
   .tv-kicker { grid-column: 1 / -1; justify-self: center; font-size: 0.95rem; }
-  .tv-title { grid-column: 1; justify-self: start; font-size: 3rem; }
-  .tv-rooms { grid-template-columns: minmax(0, 1fr); }
+  .tv-title { grid-column: 1; justify-self: start; font-size: clamp(2.4rem, 7vw, 3.6rem); }
+  .tv-rooms { grid-template-columns: minmax(0, 1fr); gap: clamp(1rem, 2.5vw, 1.75rem); }
+  .tv-room { padding: clamp(1rem, 3vw, 1.75rem); }
   .tv-room-head { min-height: 0; }
   .tv-list { grid-template-rows: none; grid-auto-rows: minmax(4.4rem, auto); }
   .tv-team { font-size: 1.25rem; } .rank-1 .tv-team { font-size: 1.5rem; }
   .tv-time { font-size: 1.8rem; } .rank-1 .tv-time { font-size: 2.1rem; }
+}
+
+/* Use the width of a large portrait display instead of scaling every room as a phone-sized column. */
+@media (min-width: 900px) and (max-aspect-ratio: 1/1) {
+  .tv-rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .tv-room:last-child { grid-column: 1 / -1; }
+}
+
+/* A very large portrait TV has enough width to show all three themed boards at once. */
+@media (min-width: 1800px) and (max-aspect-ratio: 1/1) {
+  body.tv { height: 100dvh; min-height: 0; overflow: hidden; padding: 1.5rem 2.5rem 2rem; }
+  .tv-rooms { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tv-room:last-child { grid-column: auto; }
+  .tv-room { gap: 0.65rem; padding: 1.2rem; }
+  .tv-room-name { font-size: clamp(1.7rem, 2.2vw, 2.5rem); }
+  .tv-room-head { min-height: 0; }
+  .tv-cols, .tv-row { grid-template-columns: 3rem minmax(0, 1fr) auto; gap: 0.65rem; }
+  .tv-cols { padding-inline: 0.6rem; }
+  .tv-row { padding-inline: 0.6rem; }
+  .tv-list { grid-template-rows: var(--tpl, repeat(6, minmax(0, 1fr))); grid-auto-rows: initial; }
+  .tv-time { font-size: clamp(1.5rem, 1.7vw, 2.3rem); }
+  .rank-1 .tv-time { font-size: clamp(1.8rem, 2vw, 2.9rem); }
+  .tv-team { font-size: clamp(1rem, 1.1vw, 1.55rem); }
+  .rank-1 .tv-team { font-size: clamp(1.2rem, 1.35vw, 1.95rem); }
+  .tv-live-left { font-size: clamp(1.8rem, 1.8vw, 2.4rem); }
 }
