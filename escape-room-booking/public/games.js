@@ -10,13 +10,14 @@ const SOUNDBOARD_KEY = 'escape-room:gm-soundboard';
 const SOUNDBOARD_DB = 'escape-room:gm-audio';
 const SOUNDBOARD_TILES = 8;
 const G = { data: null, sig: '', receivedAt: 0, roomId: null, slotId: null, lastAutoSlotId: null, lastCurrentTimeSlotId: undefined, pinned: false, busy: false, wake: null, deleteArmed: null, settling: 0, editing: null, remainingDraft: null };
-const SB = { roomId: null, tiles: [], players: new Map(), tileEls: new Map(), playBtns: new Map(), statusEls: new Map(), playerEls: new Map(), titleEls: new Map(), elapsedEls: new Map(), remainingEls: new Map(), seekEls: new Map(), loopBtns: new Map(), settingsEls: new Map(), dbPromise: null, memoryFiles: new Map() };
+const SB = { roomId: null, tiles: [], players: new Map(), tileEls: new Map(), playBtns: new Map(), statusEls: new Map(), playerEls: new Map(), titleEls: new Map(), labelInputs: new Map(), urlInputs: new Map(), fileLabels: new Map(), clearBtns: new Map(), elapsedEls: new Map(), remainingEls: new Map(), seekEls: new Map(), loopBtns: new Map(), settingsEls: new Map(), dbPromise: null, memoryFiles: new Map(), remoteReady: false, remoteUpdatedAt: '', syncTimer: null, syncing: false, pendingSync: false };
 
 bind();
 boot();
 setInterval(() => { if (G.data && document.visibilityState === 'visible' && !G.busy) refresh(); }, 3000);
 setInterval(tick, 250);
 setInterval(updateSoundTimes, 500);
+setInterval(refreshSharedSoundboard, 5000);
 
 /* ------------------------------------------------------------------ data */
 
@@ -172,12 +173,39 @@ function soundboardKey(roomId) {
 
 async function loadRoomSoundboard(roomId) {
   if (!roomId || SB.roomId === roomId) return;
+  if (SB.remoteReady && SB.syncTimer) {
+    clearTimeout(SB.syncTimer);
+    SB.syncTimer = null;
+    syncSharedSoundboard(SB.roomId);
+  }
   stopAllSounds();
   SB.roomId = roomId;
   SB.memoryFiles.clear();
+  SB.remoteReady = false;
+  SB.remoteUpdatedAt = '';
+  SB.pendingSync = false;
   const savedRoom = storageGet(soundboardKey(roomId));
   const legacy = savedRoom ? null : storageGet(SOUNDBOARD_KEY);
   const saved = savedRoom || legacy;
+  let remote = null;
+  try {
+    remote = await api(`/api/staff/soundboard/${encodeURIComponent(roomId)}`);
+  } catch {
+    // Keep the saved browser-local board available if the shared endpoint is temporarily unavailable.
+  }
+  if (SB.roomId !== roomId) return;
+  if (remote?.exists) {
+    const merged = mergeLocalSoundboard(remote.tiles, saved);
+    applySharedSoundboard({ ...remote, tiles: merged });
+    SB.remoteReady = true;
+    SB.remoteUpdatedAt = remote.updatedAt || '';
+    storageSet(soundboardKey(roomId), SB.tiles.map(localSoundTile));
+    if (JSON.stringify(merged.map(localSoundTile)) !== JSON.stringify(remoteSoundTiles(remote.tiles).map(localSoundTile))) {
+      await syncSharedSoundboard(roomId);
+    }
+    await migratePendingSoundFiles(roomId, !!savedRoom, !savedRoom);
+    return;
+  }
   const savedTiles = Array.isArray(saved) ? saved : [];
   const usedIds = new Set();
   SB.tiles = (savedTiles.length ? savedTiles : Array.from({ length: SOUNDBOARD_TILES }, () => ({})))
@@ -192,22 +220,248 @@ async function loadRoomSoundboard(roomId) {
         url: typeof tile.url === 'string' ? tile.url.slice(0, 500) : '',
         fileName: typeof tile.fileName === 'string' ? tile.fileName.slice(0, 120) : '',
         loop: tile.loop === true,
+        sharedFile: false,
+        localFileId: tile.id || '',
+        localFileIndex: index,
       };
-    });
+  });
   if (!SB.tiles.length) SB.tiles = Array.from({ length: SOUNDBOARD_TILES }, (_, i) => newSoundTile(i));
-  // Preserve the old shared board as the starting point for each room, then let rooms diverge independently.
-  saveSoundboard();
+  SB.remoteReady = true;
   renderSoundboard();
-  SB.tiles.forEach((tile, index) => {
-    if (!tile.fileName) return;
-    migrateSoundFile(tile, index, roomId, !savedRoom)
-      .then((blob) => { if (blob && SB.roomId === roomId) SB.memoryFiles.set(tile.id, blob); })
-      .catch(() => {});
+  await syncSharedSoundboard(roomId);
+  await migratePendingSoundFiles(roomId, !!savedRoom, !savedRoom);
+}
+
+function localSoundTile(tile) {
+  return {
+    id: tile.id, label: tile.label, url: tile.url, fileName: tile.fileName || '',
+    loop: !!tile.loop, sharedFile: !!tile.sharedFile,
+    localFileId: tile.localFileId || '', localFileIndex: Number.isInteger(tile.localFileIndex) ? tile.localFileIndex : -1,
+  };
+}
+
+function remoteSoundTiles(tiles) {
+  const usedIds = new Set();
+  return (Array.isArray(tiles) ? tiles : []).filter((tile) => tile && typeof tile === 'object').map((tile, index) => {
+    let id = typeof tile.id === 'string' && tile.id ? tile.id : soundPadId();
+    while (usedIds.has(id)) id = soundPadId();
+    usedIds.add(id);
+    return {
+      id,
+      label: typeof tile.label === 'string' ? tile.label.slice(0, 24) : `Sound ${index + 1}`,
+      url: typeof tile.url === 'string' ? tile.url.slice(0, 500) : '',
+      fileName: typeof tile.fileName === 'string' ? tile.fileName.slice(0, 120) : '',
+      loop: tile.loop === true,
+      sharedFile: tile.sharedFile === true,
+      localFileId: typeof tile.localFileId === 'string' ? tile.localFileId : '',
+      localFileIndex: Number.isInteger(tile.localFileIndex) ? tile.localFileIndex : -1,
+    };
   });
 }
 
+function mergeLocalSoundboard(remoteTiles, saved) {
+  const remote = remoteSoundTiles(remoteTiles);
+  const local = remoteSoundTiles(saved);
+  if (!local.length) return remote;
+  const used = new Set();
+  const merged = remote.map((remoteTile, index) => {
+    let localIndex = local.findIndex((tile, i) => !used.has(i) && tile.id === remoteTile.id);
+    if (localIndex < 0 && remoteTile.label && !/^Sound \d+$/.test(remoteTile.label)) {
+      localIndex = local.findIndex((tile, i) => !used.has(i) && tile.label === remoteTile.label);
+    }
+    if (localIndex < 0 && local[index] && !used.has(index)) localIndex = index;
+    if (localIndex < 0) return remoteTile;
+    used.add(localIndex);
+    const localTile = local[localIndex];
+    const localDefault = localTile.label === `Sound ${localIndex + 1}`;
+    const remoteDefault = remoteTile.label === `Sound ${index + 1}`;
+    const mergedTile = {
+      ...remoteTile,
+      label: remoteDefault && !localDefault ? localTile.label : remoteTile.label || localTile.label,
+      url: remoteTile.url || localTile.url,
+      loop: remoteTile.loop || localTile.loop,
+      fileName: remoteTile.sharedFile ? remoteTile.fileName : (remoteTile.fileName || localTile.fileName),
+    };
+    if (!remoteTile.sharedFile && localTile.fileName) {
+      mergedTile.localFileId = localTile.id;
+      mergedTile.localFileIndex = localIndex;
+    }
+    return mergedTile;
+  });
+  local.forEach((tile, index) => {
+    if (used.has(index)) return;
+    if (tile.fileName && !tile.sharedFile) {
+      tile.localFileId = tile.id;
+      tile.localFileIndex = index;
+    }
+    merged.push(tile);
+  });
+  return merged;
+}
+
+async function migratePendingSoundFiles(roomId, hasSavedRoom, mayUseLegacy) {
+  let complete = true;
+  for (const [index, tile] of SB.tiles.entries()) {
+    const sourceId = tile.localFileId || tile.id;
+    if (SB.roomId !== roomId || !tile.fileName || tile.sharedFile) continue;
+    try {
+      let blob = await getSoundFile(sourceId, roomId);
+      if (!blob && Number.isInteger(tile.localFileIndex) && tile.localFileIndex >= 0) {
+        blob = await getSoundFile(tile.localFileIndex, roomId);
+      }
+      if (!blob && mayUseLegacy && !hasSavedRoom) blob = await getSoundFile(index, 'legacy');
+      if (!blob || SB.roomId !== roomId) continue;
+      await uploadSharedSoundFile(roomId, tile.id, blob, tile.fileName, tile);
+      tile.sharedFile = true;
+      tile.localFileId = '';
+      tile.localFileIndex = -1;
+      saveSoundboard();
+    } catch {
+      // Keep each device's old IndexedDB copy intact if its migration upload fails.
+      complete = false;
+    }
+  }
+  return complete;
+}
+
+function soundboardUrl(roomId) {
+  return `/api/staff/soundboard/${encodeURIComponent(roomId)}`;
+}
+
+async function syncSharedSoundboard(roomId = SB.roomId) {
+  if (!roomId || !SB.remoteReady) return false;
+  if (SB.syncing) {
+    SB.pendingSync = true;
+    return false;
+  }
+  SB.syncing = true;
+  const tiles = SB.tiles.map(localSoundTile);
+  let succeeded = false;
+  try {
+    const saved = await api(soundboardUrl(roomId), { method: 'PUT', body: { tiles } });
+    if (SB.roomId === roomId) SB.remoteUpdatedAt = saved.updatedAt || SB.remoteUpdatedAt;
+    succeeded = true;
+  } catch (err) {
+    if (SB.roomId === roomId) toast(`Couldn't save the shared soundboard: ${err.message}`, 'bad');
+  } finally {
+    SB.syncing = false;
+    if (SB.pendingSync) {
+      SB.pendingSync = false;
+      if (SB.roomId === roomId) syncSharedSoundboard(roomId);
+    }
+  }
+  return succeeded;
+}
+
 function saveSoundboard() {
-  if (SB.roomId) storageSet(soundboardKey(SB.roomId), SB.tiles);
+  if (!SB.roomId) return;
+  storageSet(soundboardKey(SB.roomId), SB.tiles.map(localSoundTile));
+  if (!SB.remoteReady) return;
+  clearTimeout(SB.syncTimer);
+  const roomId = SB.roomId;
+  SB.syncTimer = setTimeout(() => {
+    SB.syncTimer = null;
+    syncSharedSoundboard(roomId);
+  }, 350);
+}
+
+async function saveSoundboardNow() {
+  const roomId = SB.roomId;
+  if (!roomId || !SB.remoteReady) {
+    toast('The shared soundboard is not connected yet. Try again in a moment.', 'bad');
+    return;
+  }
+  if (SB.syncTimer) clearTimeout(SB.syncTimer);
+  SB.syncTimer = null;
+  if (!await syncSharedSoundboard(roomId)) return;
+  const filesSaved = await migratePendingSoundFiles(roomId, true, false);
+  if (SB.syncTimer) clearTimeout(SB.syncTimer);
+  SB.syncTimer = null;
+  if (await syncSharedSoundboard(roomId)) {
+    toast(filesSaved
+      ? 'Soundboard and audio saved for all staff.'
+      : 'Soundboard saved. Some audio is still only on this device; check the upload and save again.', filesSaved ? 'good' : 'bad');
+  }
+}
+
+async function refreshSharedSoundboard() {
+  if (!SB.remoteReady || !SB.roomId || document.visibilityState !== 'visible' || SB.syncing || SB.syncTimer) return;
+  const roomId = SB.roomId;
+  try {
+    const remote = await api(soundboardUrl(roomId));
+    if (SB.roomId !== roomId || !remote.exists || remote.updatedAt === SB.remoteUpdatedAt) return;
+    applySharedSoundboard(remote);
+    SB.remoteUpdatedAt = remote.updatedAt || '';
+    storageSet(soundboardKey(roomId), SB.tiles.map(localSoundTile));
+  } catch (err) {
+    if (err.status === 401) showLogin('Your session ended. Sign in again.');
+  }
+}
+
+function applySharedSoundboard(remote) {
+  const incoming = remoteSoundTiles(remote.tiles);
+  if (!$('#soundboard .gm-sound-grid')) {
+    SB.tiles = incoming.length ? incoming : Array.from({ length: SOUNDBOARD_TILES }, (_, i) => newSoundTile(i));
+    renderSoundboard();
+    return;
+  }
+  const incomingIds = new Set(incoming.map((tile) => tile.id));
+  for (const tile of SB.tiles) {
+    if (incomingIds.has(tile.id)) continue;
+    stopSound(tile.id);
+    SB.tileEls.get(tile.id)?.remove();
+    for (const map of [SB.tileEls, SB.playBtns, SB.statusEls, SB.playerEls, SB.titleEls, SB.labelInputs, SB.urlInputs, SB.fileLabels, SB.clearBtns, SB.elapsedEls, SB.remainingEls, SB.seekEls, SB.loopBtns, SB.settingsEls]) map.delete(tile.id);
+  }
+  const currentById = new Map(SB.tiles.map((tile) => [tile.id, tile]));
+  SB.tiles = incoming.map((tile) => Object.assign(currentById.get(tile.id) || {}, tile));
+  const grid = $('#soundboard .gm-sound-grid');
+  const addButton = grid.querySelector('.gm-sound-add');
+  for (const tile of SB.tiles) {
+    let card = SB.tileEls.get(tile.id);
+    if (!card) card = createSoundTile(tile);
+    SB.titleEls.get(tile.id).textContent = tile.label || 'Untitled sound';
+    SB.labelInputs.get(tile.id).value = tile.label;
+    SB.urlInputs.get(tile.id).value = tile.url;
+    SB.fileLabels.get(tile.id).textContent = `Audio file ${tile.fileName ? `· ${tile.fileName}` : '· optional'}`;
+    SB.clearBtns.get(tile.id).hidden = !tile.fileName;
+    updateSoundTile(tile.id);
+    grid.insertBefore(card, addButton);
+  }
+  grid.append(addButton);
+  updateSoundOrderControls();
+}
+
+async function uploadSharedSoundFile(roomId, padId, blob, name, tile = null) {
+  const type = blob.type || 'application/octet-stream';
+  const started = await api(`${soundboardUrl(roomId)}/${encodeURIComponent(padId)}/audio/start`, {
+    method: 'POST',
+    body: { name, type, size: blob.size },
+  });
+  const uploadRoot = '/api/staff/soundboard/audio';
+  try {
+    for (let index = 0; index < started.chunks; index++) {
+      const chunk = blob.slice(index * started.chunkBytes, Math.min(blob.size, (index + 1) * started.chunkBytes));
+      const response = await fetch(`${uploadRoot}/${started.uploadId}/${index}`, {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: chunk,
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || `Upload failed (${response.status}).`);
+      if (tile && SB.roomId === roomId && SB.statusEls.has(padId)) {
+        SB.statusEls.get(padId).textContent = `Saving shared audio · ${index + 1}/${started.chunks}`;
+      }
+    }
+    return await api(`${uploadRoot}/${started.uploadId}/finish`, { method: 'POST', body: {} });
+  } catch (err) {
+    api(`${uploadRoot}/${started.uploadId}`, { method: 'DELETE' }).catch(() => {});
+    throw err;
+  }
+}
+
+async function deleteSharedSoundFile(roomId, padId) {
+  return api(`${soundboardUrl(roomId)}/${encodeURIComponent(padId)}/audio`, { method: 'DELETE' });
 }
 
 function soundPadId() {
@@ -233,6 +487,10 @@ function renderSoundboard() {
   SB.statusEls = new Map();
   SB.playerEls = new Map();
   SB.titleEls = new Map();
+  SB.labelInputs = new Map();
+  SB.urlInputs = new Map();
+  SB.fileLabels = new Map();
+  SB.clearBtns = new Map();
   SB.elapsedEls = new Map();
   SB.remainingEls = new Map();
   SB.seekEls = new Map();
@@ -243,8 +501,10 @@ function renderSoundboard() {
     h('div', null,
       h('h2', { id: 'soundboardTitle', text: 'Soundboard' }),
       h('span', { class: 'gm-sound-room', text: roomById(SB.roomId)?.name || '' })),
-    h('button', { type: 'button', class: 'btn btn-small btn-ghost', text: 'Stop all', onclick: stopAllSounds }));
-  const note = h('p', { class: 'gm-soundboard-note', text: 'Tap a tile to play or stop. Seek uploaded audio; YouTube clips can’t be scrubbed here. Sounds can overlap. Use ⋯ to edit.' });
+    h('div', { class: 'gm-soundboard-actions' },
+      h('button', { type: 'button', class: 'btn btn-small btn-ghost', text: 'Save + Share', onclick: saveSoundboardNow, title: 'Save this room soundboard and its audio for all staff' }),
+      h('button', { type: 'button', class: 'btn btn-small btn-ghost', text: 'Stop all', onclick: stopAllSounds })));
+  const note = h('p', { class: 'gm-soundboard-note', text: 'Changes save for all staff on this event server. Uploads sync after transfer. Tap a tile to play; use ⋯ to edit. YouTube clips can’t be scrubbed.' });
   const grid = h('div', { class: 'gm-sound-grid' });
   SB.tiles.forEach((tile) => grid.append(createSoundTile(tile)));
   const add = h('button', {
@@ -336,10 +596,12 @@ function createSoundTile(tile) {
     }
     try {
       if (SB.roomId !== roomId || !SB.tiles.some((candidate) => candidate.id === id)) return;
-      await putSoundFile(id, chosen, roomId);
+      await syncSharedSoundboard(roomId);
+      await uploadSharedSoundFile(roomId, id, chosen, chosen.name, tile);
       if (SB.roomId !== roomId) return;
       SB.memoryFiles.set(id, chosen);
       tile.fileName = chosen.name.slice(0, 120);
+      tile.sharedFile = true;
       fileLabel.textContent = `Audio file · ${tile.fileName}`;
       clear.hidden = false;
       status.textContent = 'Audio file ready (takes priority over the YouTube link)';
@@ -352,9 +614,11 @@ function createSoundTile(tile) {
   });
   clear.addEventListener('click', async () => {
     const roomId = SB.roomId;
-    await deleteSoundFile(id, roomId);
+    if (tile.sharedFile) await deleteSharedSoundFile(roomId, id);
+    else await deleteSoundFile(id, roomId);
     if (SB.roomId !== roomId) return;
     tile.fileName = '';
+    tile.sharedFile = false;
     fileLabel.textContent = 'Audio file · optional';
     clear.hidden = true;
     status.textContent = youtubeVideoId(tile.url) ? 'YouTube link ready' : 'Add a link or choose a file';
@@ -369,6 +633,10 @@ function createSoundTile(tile) {
   SB.statusEls.set(id, status);
   SB.playerEls.set(id, player);
   SB.titleEls.set(id, titleText);
+  SB.labelInputs.set(id, label);
+  SB.urlInputs.set(id, url);
+  SB.fileLabels.set(id, fileLabel);
+  SB.clearBtns.set(id, clear);
   SB.elapsedEls.set(id, elapsed);
   SB.remainingEls.set(id, remaining);
   SB.seekEls.set(id, seek);
@@ -394,11 +662,11 @@ function deleteSoundTile(id) {
   }
   stopSound(id);
   const tile = SB.tiles.find((item) => item.id === id);
-  if (tile?.fileName) deleteSoundFile(id);
+  if (tile?.fileName && !tile.sharedFile) deleteSoundFile(id);
   SB.tiles = SB.tiles.filter((item) => item.id !== id);
   saveSoundboard();
   SB.tileEls.get(id)?.remove();
-  for (const map of [SB.tileEls, SB.playBtns, SB.statusEls, SB.playerEls, SB.titleEls, SB.elapsedEls, SB.remainingEls, SB.seekEls, SB.loopBtns, SB.settingsEls]) map.delete(id);
+  for (const map of [SB.tileEls, SB.playBtns, SB.statusEls, SB.playerEls, SB.titleEls, SB.labelInputs, SB.urlInputs, SB.fileLabels, SB.clearBtns, SB.elapsedEls, SB.remainingEls, SB.seekEls, SB.loopBtns, SB.settingsEls]) map.delete(id);
   updateSoundOrderControls();
 }
 
@@ -533,14 +801,21 @@ async function toggleSound(id) {
   const position = SB.tiles.indexOf(tile) + 1;
   try {
     if (tile.fileName) {
-      const blob = SB.memoryFiles.has(id) ? SB.memoryFiles.get(id) : await getSoundFile(id, roomId);
-      if (SB.roomId !== roomId) return;
-      if (!blob) throw new Error('Saved audio file not found. Please choose the file again.');
-      const objectUrl = URL.createObjectURL(blob);
-    const audio = new Audio();
-    audio.preload = 'auto';
-    audio.src = objectUrl;
-    audio.currentTime = 0;
+      let src;
+      let objectUrl = '';
+      if (tile.sharedFile) {
+        src = `${soundboardUrl(roomId)}/${encodeURIComponent(id)}/audio`;
+      } else {
+        const blob = SB.memoryFiles.has(id) ? SB.memoryFiles.get(id) : await getSoundFile(id, roomId);
+        if (SB.roomId !== roomId) return;
+        if (!blob) throw new Error('Saved audio file not found. Please choose the file again.');
+        objectUrl = URL.createObjectURL(blob);
+        src = objectUrl;
+      }
+      const audio = new Audio();
+      audio.preload = 'auto';
+      audio.src = src;
+      audio.currentTime = 0;
       audio.loop = !!tile.loop;
       const player = { type: 'audio', element: audio, objectUrl };
       SB.players.set(id, player);
@@ -584,7 +859,7 @@ function stopSound(id) {
   if (player.type === 'audio') {
     player.element.pause();
     player.element.currentTime = 0;
-    URL.revokeObjectURL(player.objectUrl);
+    if (player.objectUrl) URL.revokeObjectURL(player.objectUrl);
   } else {
     player.element.remove();
   }

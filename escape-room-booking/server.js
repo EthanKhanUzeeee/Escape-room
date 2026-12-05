@@ -35,6 +35,8 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const JSQR_FILE = path.join(__dirname, 'node_modules', 'jsqr', 'dist', 'jsQR.js');
 const MAX_BODY_BYTES = 14 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+const SOUNDBOARD_CHUNK_BYTES = 4 * 1024 * 1024;
+const MAX_SOUNDBOARD_FILE_BYTES = 1024 * 1024 * 1024;
 const SESSION_MS = 14 * 60 * 60 * 1000;
 
 for (const d of [FILES_DIR, CACHE_DIR]) fs.mkdirSync(d, { recursive: true });
@@ -230,6 +232,7 @@ function normalizeDb(raw) {
     walkins,
     extraSlots: Array.isArray(raw.extraSlots) ? raw.extraSlots.filter((s) => s && typeof s.id === 'string' && DATE_RE.test(s.date) && /^\d{2}:\d{2}$/.test(s.start) && /^\d{2}:\d{2}$/.test(s.end)) : [],
     releases: raw.releases && typeof raw.releases === 'object' ? raw.releases : {},
+    soundboards: raw.soundboards && typeof raw.soundboards === 'object' ? raw.soundboards : {},
     emails: Array.isArray(raw.emails) ? raw.emails : [],
     games: Array.isArray(raw.games) ? raw.games : [],
     sheetStatus: raw.sheetStatus || null,
@@ -386,6 +389,200 @@ async function deleteBlob(ref) {
       if (store.mode === 'google') await callScript('deleteFile', { id: ref.slice(7) });
     }
   } catch { /* already gone */ }
+}
+
+const soundboardUploads = new Map();
+const SOUND_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+
+function soundboardRecord(roomId) {
+  if (!db.rooms.some((room) => room.id === roomId)) throw httpError(404, 'Room not found.');
+  return db.soundboards[roomId] || null;
+}
+
+function soundboardView(roomId) {
+  const board = soundboardRecord(roomId);
+  return {
+    exists: !!board,
+    updatedAt: board?.updatedAt || null,
+    tiles: (board?.tiles || []).map((tile) => ({
+      id: tile.id,
+      label: tile.label,
+      url: tile.url,
+      loop: !!tile.loop,
+      fileName: board.audio?.[tile.id]?.name || '',
+      sharedFile: !!board.audio?.[tile.id],
+    })),
+  };
+}
+
+async function saveSoundboardConfig(req, res, roomId) {
+  soundboardRecord(roomId);
+  const body = await readJson(req);
+  if (!Array.isArray(body.tiles) || body.tiles.length > 100) throw httpError(400, 'Soundboard must contain 1 to 100 sound pads.');
+  if (!body.tiles.length) throw httpError(400, 'Keep at least one sound pad.');
+  const oldBoard = db.soundboards[roomId] || { tiles: [], audio: {} };
+  const ids = new Set();
+  const tiles = body.tiles.map((tile) => {
+    if (!tile || !SOUND_ID_RE.test(String(tile.id || '')) || ids.has(tile.id)) throw httpError(400, 'A sound pad has an invalid or duplicate ID.');
+    ids.add(tile.id);
+    return {
+      id: tile.id,
+      label: text(tile.label, 24, { label: 'Sound name' }),
+      url: text(tile.url, 500, { label: 'Sound link' }),
+      loop: tile.loop === true,
+    };
+  });
+  const audio = oldBoard.audio && typeof oldBoard.audio === 'object' ? oldBoard.audio : {};
+  const removed = Object.keys(audio).filter((id) => !ids.has(id));
+  for (const id of removed) {
+    await Promise.all((audio[id].parts || []).map((part) => deleteBlob(part.ref)));
+    delete audio[id];
+  }
+  db.soundboards[roomId] = { tiles, audio, updatedAt: new Date().toISOString() };
+  saveDb();
+  return json(res, 200, soundboardView(roomId));
+}
+
+async function startSoundboardUpload(req, res, roomId, padId) {
+  const board = soundboardRecord(roomId);
+  if (!board || !board.tiles.some((tile) => tile.id === padId)) throw httpError(404, 'Add this pad to the shared soundboard before uploading audio.');
+  const body = await readJson(req);
+  const size = Number(body.size);
+  if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_SOUNDBOARD_FILE_BYTES) {
+    throw httpError(413, 'Sound files must be smaller than 1 GB.');
+  }
+  const name = text(body.name, 200, { required: true, label: 'File name' });
+  const type = text(body.type || 'application/octet-stream', 120, { label: 'File type' }) || 'application/octet-stream';
+  const id = crypto.randomBytes(16).toString('hex');
+  const chunks = Math.ceil(size / SOUNDBOARD_CHUNK_BYTES);
+  soundboardUploads.set(id, { roomId, padId, size, name, type, chunks, parts: new Array(chunks), received: new Set() });
+  return json(res, 201, { uploadId: id, chunkBytes: SOUNDBOARD_CHUNK_BYTES, chunks });
+}
+
+async function receiveSoundboardChunk(req, res, uploadId, chunkIndex) {
+  const upload = soundboardUploads.get(uploadId);
+  if (!upload) throw httpError(404, 'This sound upload expired. Start it again.');
+  if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex >= upload.chunks) throw httpError(400, 'Invalid sound upload chunk.');
+  const expected = Math.min(SOUNDBOARD_CHUNK_BYTES, upload.size - chunkIndex * SOUNDBOARD_CHUNK_BYTES);
+  const data = await readBody(req);
+  if (data.length !== expected) throw httpError(400, 'A sound upload chunk was incomplete. Please retry it.');
+  if (upload.received.has(chunkIndex)) await deleteBlob(upload.parts[chunkIndex].ref);
+  const partName = `sound-${upload.roomId}-${upload.padId}-${uploadId}-${chunkIndex}`;
+  let ref;
+  if (store.mode === 'google') {
+    const result = await callScript('putFile', {
+      name: `${partName}.part`,
+      type: 'application/octet-stream',
+      data: data.toString('base64'),
+    });
+    if (!result.ok || !result.id) throw httpError(502, `Couldn't save an audio chunk to Google Drive: ${result.error || 'no answer'}.`);
+    ref = `gdrive:${result.id}`;
+  } else {
+    const filename = `${partName}.part`;
+    fs.writeFileSync(path.join(FILES_DIR, filename), data, { flag: 'w' });
+    ref = `file:${filename}`;
+  }
+  upload.parts[chunkIndex] = { ref, size: data.length };
+  upload.received.add(chunkIndex);
+  return json(res, 200, { ok: true, chunk: chunkIndex });
+}
+
+async function finishSoundboardUpload(res, uploadId) {
+  const upload = soundboardUploads.get(uploadId);
+  if (!upload) throw httpError(404, 'This sound upload expired. Start it again.');
+  if (upload.received.size !== upload.chunks) throw httpError(409, 'The sound upload is incomplete. Retry the missing chunks.');
+  const board = soundboardRecord(upload.roomId);
+  if (!board || !board.tiles.some((tile) => tile.id === upload.padId)) throw httpError(404, 'The sound pad no longer exists.');
+  const previous = board.audio?.[upload.padId];
+  board.audio ||= {};
+  board.audio[upload.padId] = {
+    name: upload.name,
+    type: upload.type,
+    size: upload.size,
+    parts: upload.parts,
+  };
+  board.updatedAt = new Date().toISOString();
+  soundboardUploads.delete(uploadId);
+  saveDb();
+  if (previous) await Promise.all((previous.parts || []).map((part) => deleteBlob(part.ref)));
+  return json(res, 200, soundboardView(upload.roomId));
+}
+
+async function cancelSoundboardUpload(res, uploadId) {
+  const upload = soundboardUploads.get(uploadId);
+  if (upload) {
+    soundboardUploads.delete(uploadId);
+    for (const part of upload.parts) if (part) await deleteBlob(part.ref);
+  }
+  return json(res, 200, { ok: true });
+}
+
+async function deleteSoundboardAudio(res, roomId, padId) {
+  const board = soundboardRecord(roomId);
+  const audio = board?.audio?.[padId];
+  if (!audio) return json(res, 200, soundboardView(roomId));
+  delete board.audio[padId];
+  board.updatedAt = new Date().toISOString();
+  saveDb();
+  await Promise.all((audio.parts || []).map((part) => deleteBlob(part.ref)));
+  return json(res, 200, soundboardView(roomId));
+}
+
+function soundboardAudioPath(part) {
+  if (!part.ref.startsWith('file:')) throw httpError(500, 'Invalid local sound file reference.');
+  return path.join(FILES_DIR, path.basename(part.ref.slice(5)));
+}
+
+function parseByteRange(value, size) {
+  if (!value) return null;
+  const match = String(value).match(/^bytes=(\d*)-(\d*)$/);
+  if (!match || (!match[1] && !match[2])) return false;
+  let start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+  let end = match[2] && match[1] ? Number(match[2]) : size - 1;
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || start >= size) return false;
+  end = Math.min(end, size - 1);
+  return { start, end };
+}
+
+async function sendSoundboardAudio(req, res, roomId, padId) {
+  const board = soundboardRecord(roomId);
+  const audio = board?.audio?.[padId];
+  if (!audio || !Array.isArray(audio.parts) || !audio.parts.length) throw httpError(404, 'Shared sound file not found.');
+  const total = audio.size;
+  const range = parseByteRange(req.headers.range, total);
+  if (range === false) {
+    res.writeHead(416, { 'Content-Range': `bytes */${total}`, 'Cache-Control': 'no-store' });
+    return res.end();
+  }
+  const start = range ? range.start : 0;
+  const end = range ? range.end : total - 1;
+  const headers = {
+    'Content-Type': audio.type || 'application/octet-stream',
+    'Content-Length': end - start + 1,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, no-store',
+    'Content-Disposition': 'inline',
+  };
+  if (range) headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
+  res.writeHead(range ? 206 : 200, headers);
+  let offset = 0;
+  for (const part of audio.parts) {
+    const partStart = offset;
+    const partEnd = offset + part.size - 1;
+    offset += part.size;
+    if (partEnd < start || partStart > end) continue;
+    const from = Math.max(0, start - partStart);
+    const to = Math.min(part.size, end - partStart + 1);
+    let bytes;
+    if (part.ref.startsWith('file:')) {
+      const filepath = soundboardAudioPath(part);
+      bytes = await fs.promises.readFile(filepath);
+    } else {
+      bytes = await getBlob(part.ref);
+    }
+    if (!res.write(bytes.subarray(from, to))) await new Promise((resolve) => res.once('drain', resolve));
+  }
+  res.end();
 }
 
 /** Copy receipts and pictures stored on this computer into Google Drive, updating their references. */
@@ -2584,6 +2781,28 @@ async function routeApi(req, res, p) {
 
   if (p.startsWith('/api/staff/')) {
     if (!isStaff(req)) throw httpError(401, 'Sign in with the staff password.');
+    if ((mm = p.match(/^\/api\/staff\/soundboard\/([A-Za-z0-9_-]{1,80})$/))) {
+      const [, roomId] = mm;
+      if (m === 'GET') return json(res, 200, soundboardView(roomId));
+      if (m === 'PUT') return saveSoundboardConfig(req, res, roomId);
+    }
+    if ((mm = p.match(/^\/api\/staff\/soundboard\/([A-Za-z0-9_-]{1,80})\/([A-Za-z0-9_-]{1,80})\/audio$/))) {
+      const [, roomId, padId] = mm;
+      if (m === 'GET') return sendSoundboardAudio(req, res, roomId, padId);
+      if (m === 'DELETE') return deleteSoundboardAudio(res, roomId, padId);
+    }
+    if ((mm = p.match(/^\/api\/staff\/soundboard\/([A-Za-z0-9_-]{1,80})\/([A-Za-z0-9_-]{1,80})\/audio\/start$/)) && m === 'POST') {
+      return startSoundboardUpload(req, res, mm[1], mm[2]);
+    }
+    if ((mm = p.match(/^\/api\/staff\/soundboard\/audio\/([a-f0-9]{32})\/(\d+)$/)) && m === 'PUT') {
+      return receiveSoundboardChunk(req, res, mm[1], Number(mm[2]));
+    }
+    if ((mm = p.match(/^\/api\/staff\/soundboard\/audio\/([a-f0-9]{32})\/finish$/)) && m === 'POST') {
+      return finishSoundboardUpload(res, mm[1]);
+    }
+    if ((mm = p.match(/^\/api\/staff\/soundboard\/audio\/([a-f0-9]{32})$/)) && m === 'DELETE') {
+      return cancelSoundboardUpload(res, mm[1]);
+    }
     if (m === 'POST' && p === '/api/staff/logout') {
       sessions.delete(parseCookies(req).escape_staff);
       res.setHeader('Set-Cookie', 'escape_staff=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
