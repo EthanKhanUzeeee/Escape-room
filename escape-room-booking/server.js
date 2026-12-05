@@ -138,7 +138,7 @@ const DEFAULT_SETTINGS = {
     '',
     'House rules',
     '- Arrive 15 minutes before your time for check-in and the briefing.',
-    '- Check-in closes when your time starts. Spots of players who have not checked in go to people waiting on the standby list.',
+    '- Check-in closes when your time starts. Missing players’ spots may be manually offered to people on the standby list; standby guests are never booked automatically.',
     '- Booked spots are non-refundable.',
     '- Phones and bags stay outside the room.',
     '- Never force a lock or move heavy furniture. Every puzzle can be solved without strength.',
@@ -1106,7 +1106,7 @@ function renderTicket(b) {
 </td></tr></table>
 ${detailsTable(bookingRows(b))}
 ${button(ticketUrl(b), 'Open ticket')} ${button(ticketUrl(b), 'Share with your group')}
-<p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#465755">Check-in closes when your time starts. Spots of players who haven't checked in by then go to people on the standby list, and booked spots are non-refundable.${b.type === 'group' ? ' Your ticket page shows who else is playing in your room.' : ''}</p>`);
+<p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#465755">Check-in closes when your time starts. Any spots left by players who haven't checked in may be offered manually to standby guests; standby guests are not booked automatically. Booked spots are non-refundable.${b.type === 'group' ? ' Your ticket page shows who else is playing in your room.' : ''}</p>`);
   return {
     subject: `Your QR ticket: ${room ? room.name : 'Escape room'}, ${slot ? timeLabel(slot.start) : ''}`,
     html,
@@ -1130,7 +1130,7 @@ function renderLeaderAlert(b, slot, missingNames) {
   const html = emailLayout('Your room starts soon', `
 <p style="margin:0 0 8px;font-size:15px;line-height:1.6">Hi ${esc(b.leaderName)}, ${esc(room ? room.name : 'your room')} starts at ${esc(start)}. These players haven't checked in yet:</p>
 <ul style="margin:0 0 12px;padding-left:20px;font-size:15px;line-height:1.6">${missingNames.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
-<p style="margin:0 0 12px;font-size:15px;line-height:1.6">Please come to the check-in desk now. At ${esc(start)}, spots of players who haven't checked in go to people on the standby list.</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.6">Please come to the check-in desk now. At ${esc(start)}, any spots left by players who haven't checked in may be offered manually to people on the standby list. Standby guests are not booked automatically.</p>
 ${button(ticketUrl(b), 'Open your QR ticket')}`);
   return { subject: `Starts at ${start}: ${missingNames.length} of your players aren't checked in`, html, text: `${missingNames.length} of your players haven't checked in. Come to the desk now.`, cidMap: {} };
 }

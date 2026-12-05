@@ -1203,7 +1203,7 @@ function startGame(slot, cell) {
   if (!cell.released) {
     const missing = cell.teams.filter((t) => t.in < t.of);
     const extra = missing.length ? `\n\nNot everyone is in: ${missing.map((t) => `${t.label} (${t.in} of ${t.of})`).join(', ')}.` : '';
-    if (!confirm(`Check-in is still open for ${timeLabel(slot.start)}. Starting now closes it, and spots of players who haven't checked in go to the standby list.${extra}\n\nStart the game?`)) return;
+    if (!confirm(`Check-in is still open for ${timeLabel(slot.start)}. Starting now closes it, and any spots left by players who haven't checked in become available for staff to offer manually to standby guests.${extra}\n\nStart the game?`)) return;
   }
   act('/api/staff/games', { slotId: slot.id, roomId: G.roomId }, 'Game started. The countdown is running.');
 }

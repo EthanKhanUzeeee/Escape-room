@@ -248,7 +248,7 @@ function renderStandby() {
       h('header', null, h('strong', { text: `#${i + 1} ${w.name}` }), h('span', { class: `pill ${w.status === 'alerted' ? 'pill-alerted' : 'pill-waiting'}`, text: w.status === 'alerted' ? `Alerted ${inTime(w.alertedAt)}` : plural(w.size, 'player') })),
       h('div', { class: 'wl-actions' }, sel,
         h('button', { type: 'button', class: 'btn btn-small', disabled: !fits.length, text: 'Alert', onclick: () => act('alert') }),
-        h('button', { type: 'button', class: 'btn btn-small btn-primary', disabled: !fits.length, text: 'Give spot', onclick: () => act('place') })),
+        h('button', { type: 'button', class: 'btn btn-small btn-primary', disabled: !fits.length, text: 'Book manually', onclick: () => act('place') })),
       callText(w.phone, fits[0] ? standbyMessage(fits[0].slot, fits[0].room) : ''));
   }) : [h('p', { class: 'small muted', text: 'Nobody on standby.' })]));
 }

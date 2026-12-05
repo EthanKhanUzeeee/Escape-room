@@ -717,7 +717,7 @@ function renderStandby() {
       const pick = () => { const [slotId, roomId] = sel.value.split('|'); return { slotId, roomId }; };
       actions.push(sel,
         h('button', { type: 'button', class: 'btn btn-small', disabled: !fits.length, text: w.email ? 'Alert by email' : 'Mark alerted', onclick: () => walkinAction(w.id, 'alert', pick()) }),
-        h('button', { type: 'button', class: 'btn btn-small btn-primary', disabled: !fits.length, text: 'Give spot', onclick: () => walkinAction(w.id, 'place', pick()) }));
+         h('button', { type: 'button', class: 'btn btn-small btn-primary', disabled: !fits.length, text: 'Book manually', onclick: () => walkinAction(w.id, 'place', pick()) }));
       const first = fits[0];
       actions.push(callText(w.phone, first ? standbyMessage(first.slot, first.room) : ''));
       actions.push(armedButton('Mark refunded', 'Confirm refund', () => walkinAction(w.id, 'refund')));

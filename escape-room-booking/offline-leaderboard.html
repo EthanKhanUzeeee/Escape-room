@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f6f8">
+<title>Escape Room · Offline Leaderboard</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f4f6f8;
+  --surface: #fff;
+  --surface-2: #edf1f5;
+  --ink: #101821;
+  --muted: #526171;
+  --line: #cbd3dc;
+  --accent: #163d58;
+  --accent-ink: #fff;
+  --house: #70431d;
+  --museum: #075a67;
+  --breach: #8a2025;
+  --gold: #e4b526;
+  --silver: #aeb9c4;
+  --bronze: #bb7441;
+  --shadow: 0 10px 30px rgb(21 37 51 / 10%);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+}
+body.dark {
+  color-scheme: dark;
+  --page: #11171d;
+  --surface: #1b242d;
+  --surface-2: #27333e;
+  --ink: #f5f7f9;
+  --muted: #b6c1cc;
+  --line: #43515e;
+  --accent: #a9d8f2;
+  --accent-ink: #10202a;
+  --shadow: 0 10px 30px rgb(0 0 0 / 28%);
+}
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 3px solid #1478b8;
+  outline-offset: 2px;
+}
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem clamp(1rem, 3vw, 2.5rem);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.brand { display: flex; align-items: center; gap: .8rem; min-width: 0; }
+.brand-mark {
+  display: grid;
+  width: 2.8rem;
+  height: 2.8rem;
+  flex: none;
+  place-items: center;
+  border-radius: .8rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 1.5rem;
+  font-weight: 900;
+}
+.brand h1 { margin: 0; font-size: clamp(1.15rem, 2.4vw, 1.65rem); line-height: 1.1; }
+.brand p { margin: .2rem 0 0; color: var(--muted); font-size: .83rem; }
+.header-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; }
+.save-state { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .85rem; font-weight: 700; }
+.save-dot { width: .65rem; height: .65rem; border-radius: 50%; background: #218347; }
+.save-state.is-saving .save-dot { background: #d68b18; }
+.save-state.is-memory .save-dot { background: #bd3434; }
+.btn {
+  min-height: 2.7rem;
+  padding: .55rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 750;
+}
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn-primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+.btn-danger { color: #a52222; border-color: #cf7777; }
+.btn-small { min-height: 2.25rem; padding: .4rem .7rem; font-size: .9rem; }
+.screen { width: min(1500px, 100%); margin-inline: auto; padding: clamp(1rem, 3vw, 2rem); }
+.hidden { display: none !important; }
+.welcome {
+  display: grid;
+  min-height: min(70vh, 780px);
+  align-content: center;
+  justify-items: center;
+  gap: 1rem;
+  text-align: center;
+}
+.welcome h2 { margin: 0; font-size: clamp(2rem, 5vw, 3.6rem); letter-spacing: -.035em; }
+.welcome > p { max-width: 50rem; margin: 0; color: var(--muted); font-size: clamp(1rem, 2vw, 1.25rem); }
+.welcome-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; margin-top: .6rem; }
+.welcome-note {
+  max-width: 48rem;
+  margin-top: 1rem;
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+  background: var(--surface);
+  color: var(--muted);
+  text-align: left;
+}
+.panel {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.panel h2, .panel h3 { margin: 0 0 1rem; }
+.login-card { width: min(100%, 28rem); margin: 8vh auto; }
+.login-card h2 { font-size: 1.8rem; }
+.field { display: grid; gap: .45rem; margin-bottom: 1rem; }
+.field label, .field legend { font-weight: 800; }
+.field input, .field select, .search-input {
+  width: 100%;
+  min-height: 2.9rem;
+  padding: .6rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: var(--page);
+  color: var(--ink);
+}
+.field fieldset { display: flex; flex-wrap: wrap; gap: .6rem 1rem; margin: 0; padding: .8rem; border: 1px solid var(--line); border-radius: .6rem; }
+.field fieldset label { display: inline-flex; align-items: center; gap: .4rem; font-weight: 650; }
+.time-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.help { margin: -.3rem 0 1rem; color: var(--muted); font-size: .86rem; }
+.admin-grid { display: grid; grid-template-columns: minmax(19rem, .8fr) minmax(0, 1.5fr); gap: 1rem; align-items: start; }
+.entry-form .btn { width: 100%; }
+.admin-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-bottom: 1rem; }
+.admin-tools .search-input { flex: 1 1 14rem; width: auto; }
+.admin-tools select { min-height: 2.7rem; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--surface); color: var(--ink); }
+.entry-list { display: grid; gap: .6rem; max-height: 70vh; overflow: auto; padding: .15rem; }
+.entry-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .65rem;
+  padding: .8rem;
+  border: 1px solid var(--line);
+  border-left: .35rem solid var(--room-color, var(--accent));
+  border-radius: .65rem;
+  background: var(--surface);
+}
+.entry-main { min-width: 0; }
+.entry-name { overflow-wrap: anywhere; font-size: 1.02rem; font-weight: 850; }
+.entry-meta { margin-top: .2rem; color: var(--muted); font-size: .85rem; }
+.entry-time { white-space: nowrap; font-size: 1.05rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.entry-actions { display: flex; gap: .35rem; }
+.empty-message { padding: 1rem; border: 1px dashed var(--line); border-radius: .7rem; color: var(--muted); text-align: center; }
+.admin-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+.backup-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.preview-shell { padding: .8rem; border: 1px solid var(--line); border-radius: .8rem; background: var(--page); }
+.preview-shell .board-title { font-size: 1.35rem; }
+.notice { color: var(--muted); font-size: .9rem; line-height: 1.5; }
+.notice strong { color: var(--ink); }
+.room-house { --room-color: var(--house); --room-soft: #f3e7d4; --room-ink: #261b10; }
+.room-museum { --room-color: var(--museum); --room-soft: #dceff0; --room-ink: #10282c; }
+.room-breach { --room-color: var(--breach); --room-soft: #f5e1e2; --room-ink: #341112; }
+body.dark .room-house { --room-soft: #483624; --room-ink: #fff3dd; }
+body.dark .room-museum { --room-soft: #173e45; --room-ink: #e9ffff; }
+body.dark .room-breach { --room-soft: #4a2022; --room-ink: #fff0f0; }
+
+/* Presentation-only kiosk screen */
+.display-view {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  background: var(--page);
+}
+.display-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.display-brand { display: flex; align-items: center; gap: .8rem; }
+.display-brand h1 { margin: 0; font-size: clamp(1.4rem, 3vw, 2.5rem); }
+.display-controls { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; }
+.room-switcher { display: flex; flex-wrap: wrap; gap: .45rem; margin-bottom: 1rem; }
+.room-switcher button {
+  min-height: 2.7rem;
+  padding: .5rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 800;
+}
+.room-switcher button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.board-panel {
+  --room-color: var(--accent);
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: clamp(.8rem, 1.5vh, 1.25rem);
+  padding: clamp(1rem, 2.5vw, 2rem);
+  border: .2rem solid var(--room-color);
+  border-radius: 1.2rem;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.board-panel.room-house { --room-color: var(--house); }
+.board-panel.room-museum { --room-color: var(--museum); }
+.board-panel.room-breach { --room-color: var(--breach); }
+.board-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; padding-bottom: .8rem; border-bottom: .15rem solid var(--line); }
+.board-kicker { margin: 0 0 .3rem; color: var(--room-color); font-size: clamp(.9rem, 1.4vw, 1.2rem); font-weight: 900; letter-spacing: .12em; text-transform: uppercase; }
+.board-title { margin: 0; font-size: clamp(1.5rem, 3.5vw, 3.25rem); line-height: 1; letter-spacing: -.03em; }
+.board-level { white-space: nowrap; color: var(--muted); font-size: clamp(.9rem, 1.6vw, 1.3rem); font-weight: 800; }
+.board-entries { display: grid; flex: 1; align-content: start; gap: clamp(.45rem, 1vh, .8rem); }
+.leader-row {
+  display: grid;
+  grid-template-columns: clamp(3.2rem, 7vw, 6.5rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(.5rem, 1.5vw, 1.2rem);
+  min-height: clamp(4.5rem, 8vh, 7rem);
+  padding: .55rem clamp(.7rem, 2vw, 1.5rem);
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+  background: var(--surface-2);
+}
+.leader-row.rank-1 { border: .2rem solid #b08300; background: #fff1bf; color: #211900; }
+.leader-row.rank-2 { border: .18rem solid #73808d; background: #e8edf1; color: #131a20; }
+.leader-row.rank-3 { border: .18rem solid #965626; background: #f1dfd0; color: #24170e; }
+body.dark .leader-row.rank-1 { background: #4b3d17; color: #fff7d7; }
+body.dark .leader-row.rank-2 { background: #35414b; color: #f6f9fb; }
+body.dark .leader-row.rank-3 { background: #4a3020; color: #fff1e5; }
+.rank-badge { display: grid; justify-items: center; gap: .05rem; color: var(--room-color); font-size: clamp(1.2rem, 2.8vw, 2.3rem); font-weight: 950; line-height: 1; }
+.rank-crown { width: clamp(1.4rem, 3vw, 2.8rem); height: auto; fill: currentColor; }
+.rank-caption { font-size: .67em; }
+.leader-row.rank-1 .rank-badge { color: #9c7200; }
+.leader-row.rank-2 .rank-badge { color: #526170; }
+.leader-row.rank-3 .rank-badge { color: #8b4d22; }
+.leader-name { min-width: 0; overflow-wrap: anywhere; font-size: clamp(1.1rem, 2.8vw, 2.4rem); font-weight: 900; line-height: 1.15; }
+.leader-time { white-space: nowrap; font-size: clamp(1.35rem, 3.3vw, 3rem); font-weight: 950; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.board-empty { display: grid; min-height: 12rem; flex: 1; place-items: center; padding: 1.5rem; border: 2px dashed var(--line); border-radius: .8rem; color: var(--muted); font-size: clamp(1.3rem, 3vw, 2.5rem); font-weight: 800; text-align: center; }
+.board-foot { display: flex; align-items: center; justify-content: space-between; gap: .8rem; color: var(--muted); font-size: clamp(.8rem, 1.2vw, 1rem); font-weight: 700; }
+.pagination { display: flex; align-items: center; gap: .5rem; }
+.pagination .btn { min-height: 2.2rem; padding: .35rem .65rem; }
+.display-exit { min-height: 2.4rem; }
+.save-status-banner {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  bottom: 1rem;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  transform: translateX(-50%);
+  padding: .7rem 1rem;
+  border-radius: .7rem;
+  background: #152536;
+  color: #fff;
+  font-weight: 750;
+  box-shadow: var(--shadow);
+}
+@media (max-width: 900px) {
+  .admin-grid { grid-template-columns: minmax(0, 1fr); }
+  .admin-bottom { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .app-header { align-items: flex-start; flex-direction: column; }
+  .header-actions { width: 100%; justify-content: space-between; }
+  .entry-item { grid-template-columns: minmax(0, 1fr) auto; }
+  .entry-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .display-head { align-items: flex-start; flex-direction: column; }
+  .display-controls { width: 100%; justify-content: space-between; }
+  .board-level { font-size: .85rem; }
+}
+@media (orientation: landscape) and (max-height: 650px) {
+  .display-view { padding: .5rem 1rem; gap: .35rem; }
+  .display-head { margin-bottom: .25rem; }
+  .display-brand h1 { font-size: 1.3rem; }
+  .room-switcher { margin-bottom: .35rem; }
+  .board-panel { gap: .45rem; padding: .7rem 1rem; }
+  .board-head { padding-bottom: .4rem; }
+  .leader-row { min-height: 3.6rem; }
+  .board-entries { gap: .3rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+<header class="app-header" id="appHeader">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">E</span>
+    <div><h1>Offline Escape Room Leaderboard</h1><p>Standalone kiosk · no internet required</p></div>
+  </div>
+  <div class="header-actions">
+    <span class="save-state" id="saveState" role="status"><i class="save-dot"></i><span>Loading local data…</span></span>
+    <button class="btn btn-small" id="themeBtn" type="button">Dark mode</button>
+    <button class="btn btn-small" id="homeDisplayBtn" type="button">Open display</button>
+  </div>
+</header>
+
+<main class="screen" id="welcomeView">
+  <section class="welcome">
+    <h2>A leaderboard that works offline.</h2>
+    <p>Record escape times on this computer, then show the live rankings on your portrait or landscape display.</p>
+    <div class="welcome-actions">
+      <button class="btn btn-primary" id="adminEntryBtn" type="button">Facilitator sign-in</button>
+      <button class="btn" id="welcomeDisplayBtn" type="button">Open leaderboard display</button>
+    </div>
+    <div class="welcome-note">
+      <strong>USB tip:</strong> Copy this single HTML file to the flash drive and open it in a current browser.
+      Entries are saved to this browser profile, not automatically onto the USB. Export a JSON backup to the USB
+      to protect or transfer the event data. Default facilitator PIN: <strong>2468</strong> (change it after signing in).
+    </div>
+  </section>
+</main>
+
+<main class="screen hidden" id="loginView">
+  <form class="panel login-card" id="loginForm">
+    <h2>Facilitator sign-in</h2>
+    <p class="notice">Enter the local facilitator PIN to manage event records. This PIN is a convenience lock for the kiosk, not strong security against someone with access to the HTML file.</p>
+    <div class="field"><label for="pinInput">Facilitator PIN</label><input id="pinInput" type="password" inputmode="numeric" autocomplete="off" required></div>
+    <p class="notice" id="loginError" role="alert"></p>
+    <div class="welcome-actions"><button class="btn btn-primary" type="submit">Unlock admin</button><button class="btn" id="loginCancelBtn" type="button">Back</button></div>
+  </form>
+</main>
+
+<main class="screen hidden" id="adminView">
+  <div class="admin-grid">
+    <section class="panel">
+      <h2 id="formTitle">Add team result</h2>
+      <form class="entry-form" id="entryForm">
+        <input type="hidden" id="entryId">
+        <div class="field"><label for="teamName">Team name</label><input id="teamName" maxlength="70" autocomplete="off" required placeholder="Enter team name"></div>
+        <div class="field"><label for="roomSelect">Escape room</label>
+          <select id="roomSelect">
+            <option value="house">Lihim ni Lola · Easy</option>
+            <option value="museum">Night in the Museum · Medium</option>
+            <option value="breach">Containment Breach · Hard</option>
+          </select>
+        </div>
+        <div class="field"><label for="resultStatus">Result</label>
+          <select id="resultStatus"><option value="completed">Escaped successfully</option><option value="failed">Failed to escape</option></select>
+        </div>
+        <div class="field">
+          <label>Completion time <span class="notice" id="timeRequirement">(required for successful escapes)</span></label>
+          <div class="time-inputs">
+            <div><label class="notice" for="minutesInput">Minutes</label><input id="minutesInput" type="number" min="0" max="999" step="1" inputmode="numeric" placeholder="0"></div>
+            <div><label class="notice" for="secondsInput">Seconds</label><input id="secondsInput" type="number" min="0" max="59" step="1" inputmode="numeric" placeholder="00"></div>
+          </div>
+        </div>
+        <p class="help">For failed attempts, time is optional. Successful entries must have a time greater than 00:00.</p>
+        <div class="welcome-actions">
+          <button class="btn btn-primary" id="submitEntryBtn" type="submit">Save team</button>
+          <button class="btn hidden" id="cancelEditBtn" type="button">Cancel edit</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>Event entries</h2>
+      <div class="admin-tools">
+        <input class="search-input" id="searchInput" type="search" placeholder="Search team names" aria-label="Search team names">
+        <select id="listRoomFilter" aria-label="Filter by room">
+          <option value="all">All rooms</option>
+          <option value="house">Lihim ni Lola</option>
+          <option value="museum">Night in the Museum</option>
+          <option value="breach">Containment Breach</option>
+        </select>
+        <select id="listResultFilter" aria-label="Filter by result">
+          <option value="all">All results</option><option value="completed">Escaped</option><option value="failed">Failed</option>
+        </select>
+      </div>
+      <div class="entry-list" id="entryList" aria-live="polite"></div>
+    </section>
+  </div>
+
+  <div class="admin-bottom">
+    <section class="panel">
+      <h2>Leaderboard preview</h2>
+      <div class="admin-tools"><label for="previewRoom">Preview room</label>
+        <select id="previewRoom">
+          <option value="house">Lihim ni Lola</option><option value="museum">Night in the Museum</option><option value="breach">Containment Breach</option>
+        </select>
+      </div>
+      <div class="preview-shell" id="previewBoard"></div>
+    </section>
+    <section class="panel">
+      <h2>Backups and facilitator settings</h2>
+      <p class="notice"><strong>Local save:</strong> this browser attempts IndexedDB first and keeps a localStorage copy when available. Browser storage can be cleared or isolated for file:// pages, so export backups to your USB regularly.</p>
+      <div class="backup-actions">
+        <button class="btn btn-primary" id="exportJsonBtn" type="button">Export JSON backup</button>
+        <button class="btn" id="exportCsvBtn" type="button">Export CSV</button>
+        <label class="btn" for="importJsonInput">Import JSON</label>
+        <input class="hidden" id="importJsonInput" type="file" accept=".json,application/json">
+        <button class="btn btn-small" id="saveNowBtn" type="button">Save now</button>
+      </div>
+      <div class="field" style="margin-top:1.2rem">
+        <label for="newPin">Change facilitator PIN</label>
+        <div class="time-inputs"><input id="newPin" type="password" inputmode="numeric" autocomplete="new-password" minlength="4" maxlength="12" placeholder="New PIN (4–12 digits)"><button class="btn" id="changePinBtn" type="button">Update PIN</button></div>
+      </div>
+      <div class="backup-actions">
+        <button class="btn" id="displayModeBtn" type="button">Presentation mode</button>
+        <button class="btn btn-danger" id="clearDataBtn" type="button">Clear all entries…</button>
+        <button class="btn" id="lockAdminBtn" type="button">Lock admin</button>
+      </div>
+      <p class="notice" style="margin-bottom:0">This offline file is separate from the online booking app. It does not upload or synchronize event data.</p>
+    </section>
+  </div>
+</main>
+
+<section class="display-view hidden" id="displayView" aria-label="Leaderboard presentation">
+  <header class="display-head">
+    <div class="display-brand"><span class="brand-mark" aria-hidden="true">E</span><h1>Escape Room Leaderboard</h1></div>
+    <div class="display-controls">
+      <button class="btn btn-small" id="fullscreenBtn" type="button">Full screen</button>
+      <button class="btn btn-small" id="displayThemeBtn" type="button">Dark mode</button>
+      <button class="btn btn-small display-exit" id="exitDisplayBtn" type="button">Return to admin</button>
+    </div>
+  </header>
+  <nav class="room-switcher" id="roomSwitcher" aria-label="Choose leaderboard"></nav>
+  <section class="board-panel" id="displayBoard" aria-live="polite"></section>
+</section>
+
+<div class="save-status-banner hidden" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+(() => {
+  const ROOMS = {
+    house: { name: 'Lihim ni Lola', level: 'Easy', css: 'room-house' },
+    museum: { name: 'Night in the Museum', level: 'Medium', css: 'room-museum' },
+    breach: { name: 'Containment Breach', level: 'Hard', css: 'room-breach' },
+  };
+  const ROOM_IDS = Object.keys(ROOMS);
+  const DB_NAME = 'escape-room-offline-leaderboard';
+  const DB_STORE = 'state';
+  const LS_KEY = 'escape-room-offline-leaderboard:v1';
+  const PAGE_MS = 9000;
+  const ROOM_MS = 15000;
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const state = { entries: [], pin: '2468', dark: false };
+  let dbPromise;
+  let saveQueue = Promise.resolve();
+  let saveStatusMode = 'loading';
+  let toastTimer;
+  let adminUnlocked = false;
+  let editId = null;
+  let displayRoom = 'auto';
+  let autoRoomIndex = 0;
+  let displayPage = 0;
+  let pageTimer = null;
+  let roomTimer = null;
+
+  const screens = {
+    welcome: $('#welcomeView'), login: $('#loginView'), admin: $('#adminView'), display: $('#displayView'),
+  };
+
+  function setSaveStatus(mode, message) {
+    saveStatusMode = mode;
+    const root = $('#saveState');
+    root.classList.toggle('is-saving', mode === 'saving');
+    root.classList.toggle('is-memory', mode === 'memory');
+    root.querySelector('span').textContent = message;
+  }
+
+  function showToast(message) {
+    const toast = $('#toast');
+    toast.textContent = message;
+    toast.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.add('hidden'), 4200);
+  }
+
+  function openDatabase() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) return reject(new Error('IndexedDB unavailable'));
+      let request;
+      try { request = indexedDB.open(DB_NAME, 1); } catch (err) { reject(err); return; }
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains(DB_STORE)) request.result.createObjectStore(DB_STORE);
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('Could not open local database'));
+      request.onblocked = () => reject(new Error('Local database is busy in another tab'));
+    });
+    return dbPromise;
+  }
+
+  function readFromDatabase() {
+    return openDatabase().then((db) => new Promise((resolve, reject) => {
+      const request = db.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).get('main');
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error);
+    }));
+  }
+
+  function writeToDatabase(payload) {
+    return openDatabase().then((db) => new Promise((resolve, reject) => {
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).put(payload, 'main');
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Local save was cancelled'));
+    }));
+  }
+
+  function readLocalStorage() {
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
+
+  async function loadState() {
+    let payload = null;
+    try { payload = await readFromDatabase(); } catch { /* try the browser's simpler fallback */ }
+    if (!payload) payload = readLocalStorage();
+    if (payload && Array.isArray(payload.entries)) {
+      state.entries = sanitizeEntries(payload.entries);
+      if (typeof payload.pin === 'string' && /^\d{4,12}$/.test(payload.pin)) state.pin = payload.pin;
+      state.dark = payload.dark === true;
+      setSaveStatus('saved', 'Saved on this display');
+    } else {
+      setSaveStatus('saved', 'Ready · no saved entries');
+    }
+    applyTheme();
+    renderAdminList();
+    renderPreview();
+    return payload;
+  }
+
+  function persistState() {
+    const payload = { version: 1, entries: state.entries, pin: state.pin, dark: state.dark, savedAt: new Date().toISOString() };
+    const text = JSON.stringify(payload);
+    saveQueue = saveQueue.catch(() => {}).then(async () => {
+      setSaveStatus('saving', 'Saving locally…');
+      let indexedDbSaved = false;
+      try { await writeToDatabase(payload); indexedDbSaved = true; } catch { /* localStorage next */ }
+      let localStorageSaved = false;
+      try { localStorage.setItem(LS_KEY, text); localStorageSaved = true; } catch { /* file:// may block it */ }
+      if (indexedDbSaved || localStorageSaved) {
+        setSaveStatus('saved', indexedDbSaved && localStorageSaved ? 'Saved on this display · 2 local copies' : 'Saved on this display');
+      } else {
+        setSaveStatus('memory', 'Not saved · export a JSON backup');
+      }
+    });
+    return saveQueue;
+  }
+
+  function applyTheme() {
+    document.body.classList.toggle('dark', state.dark);
+    const label = state.dark ? 'Light mode' : 'Dark mode';
+    $('#themeBtn').textContent = label;
+    $('#displayThemeBtn').textContent = label;
+    document.querySelector('meta[name="theme-color"]').content = state.dark ? '#11171d' : '#f5f6f8';
+  }
+
+  function switchScreen(name) {
+    Object.entries(screens).forEach(([key, element]) => element.classList.toggle('hidden', key !== name));
+    $('#appHeader').classList.toggle('hidden', name === 'display');
+    if (name !== 'display') stopDisplayTimers();
+    if (name === 'display') {
+      document.title = 'Leaderboard Display · Offline';
+      renderDisplay();
+      startDisplayTimers();
+    } else {
+      document.title = 'Escape Room · Offline Leaderboard';
+    }
+  }
+
+  function unlockAdmin(pin) {
+    if (pin !== state.pin) {
+      $('#loginError').textContent = 'That PIN did not match. Try again.';
+      $('#pinInput').select();
+      return false;
+    }
+    adminUnlocked = true;
+    $('#loginError').textContent = '';
+    $('#pinInput').value = '';
+    renderAdminList();
+    renderPreview();
+    switchScreen('admin');
+    return true;
+  }
+
+  function normalizeName(value) {
+    return String(value || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  }
+
+  function timeLabel(seconds) {
+    const whole = Math.max(0, Math.floor(Number(seconds) || 0));
+    return `${String(Math.floor(whole / 60)).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
+  }
+
+  function readTimeFields({ allowEmpty = false } = {}) {
+    const minText = $('#minutesInput').value.trim();
+    const secText = $('#secondsInput').value.trim();
+    if (!minText && !secText && allowEmpty) return null;
+    if (!/^\d{1,3}$/.test(minText) || !/^\d{1,2}$/.test(secText)) {
+      throw new Error('Enter whole minutes and seconds from 00 to 59.');
+    }
+    const minutes = Number(minText);
+    const seconds = Number(secText);
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 999 || !Number.isInteger(seconds) || seconds < 0 || seconds > 59) {
+      throw new Error('Minutes must be 0–999 and seconds must be 0–59.');
+    }
+    const total = minutes * 60 + seconds;
+    if (!total && !allowEmpty) throw new Error('A successful escape time must be greater than 00:00.');
+    return total;
+  }
+
+  function clearEntryForm() {
+    editId = null;
+    $('#entryId').value = '';
+    $('#entryForm').reset();
+    $('#formTitle').textContent = 'Add team result';
+    $('#submitEntryBtn').textContent = 'Save team';
+    $('#cancelEditBtn').classList.add('hidden');
+  }
+
+  async function saveEntry(event) {
+    event.preventDefault();
+    const name = $('#teamName').value.trim().replace(/\s+/g, ' ');
+    const room = $('#roomSelect').value;
+    const status = $('#resultStatus').value;
+    if (!name) return showToast('Enter a team name first.');
+    if (!ROOMS[room]) return showToast('Choose one of the listed escape rooms.');
+    let seconds;
+    try { seconds = readTimeFields({ allowEmpty: status === 'failed' }); }
+    catch (err) { return showToast(err.message); }
+    const duplicate = state.entries.find((entry) =>
+      entry.id !== editId && entry.room === room && normalizeName(entry.name) === normalizeName(name));
+    if (duplicate) return showToast(`“${duplicate.name}” already has an entry for this room. Edit that entry instead.`);
+    const existing = state.entries.find((entry) => entry.id === editId);
+    const record = {
+      id: editId || makeId(),
+      name,
+      room,
+      status,
+      seconds,
+      createdAt: existing?.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    if (existing) state.entries = state.entries.map((entry) => entry.id === editId ? record : entry);
+    else state.entries.push(record);
+    clearEntryForm();
+    await persistState();
+    renderAdminList();
+    renderPreview();
+    showToast(existing ? 'Team entry updated.' : 'Team entry saved.');
+  }
+
+  function makeId() {
+    return globalThis.crypto?.randomUUID?.() || `entry-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+  }
+
+  function sanitizeEntries(entries) {
+    const result = [];
+    const usedIds = new Set();
+    for (const item of entries) {
+      if (!item || typeof item !== 'object') continue;
+      const name = String(item.name || '').trim().replace(/\s+/g, ' ').slice(0, 70);
+      const room = ROOM_IDS.includes(item.room) ? item.room : '';
+      const status = item.status === 'failed' ? 'failed' : item.status === 'completed' ? 'completed' : '';
+      const seconds = item.seconds == null ? null : Number(item.seconds);
+      if (!name || !room || !status || (seconds !== null && (!Number.isInteger(seconds) || seconds < 0 || seconds > 59999))) continue;
+      if (status === 'completed' && (!Number.isInteger(seconds) || seconds <= 0)) continue;
+      if (result.some((entry) => entry.room === room && normalizeName(entry.name) === normalizeName(name))) continue;
+      let id = typeof item.id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(item.id) ? item.id : makeId();
+      if (usedIds.has(id)) id = makeId();
+      usedIds.add(id);
+      result.push({
+        id, name, room, status, seconds,
+        createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+        updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString(),
+      });
+    }
+    return result;
+  }
+
+  function editEntry(id) {
+    const entry = state.entries.find((item) => item.id === id);
+    if (!entry) return;
+    editId = id;
+    $('#entryId').value = id;
+    $('#teamName').value = entry.name;
+    $('#roomSelect').value = entry.room;
+    $('#resultStatus').value = entry.status;
+    $('#minutesInput').value = entry.seconds == null ? '' : Math.floor(entry.seconds / 60);
+    $('#secondsInput').value = entry.seconds == null ? '' : entry.seconds % 60;
+    $('#formTitle').textContent = 'Edit team result';
+    $('#submitEntryBtn').textContent = 'Save changes';
+    $('#cancelEditBtn').classList.remove('hidden');
+    $('#teamName').focus();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function deleteEntry(id) {
+    const entry = state.entries.find((item) => item.id === id);
+    if (!entry) return;
+    if (!window.confirm(`Delete ${entry.name} from ${ROOMS[entry.room].name}?\nThis cannot be undone.`)) return;
+    state.entries = state.entries.filter((item) => item.id !== id);
+    if (editId === id) clearEntryForm();
+    await persistState();
+    renderAdminList();
+    renderPreview();
+    showToast('Entry deleted.');
+  }
+
+  function roomClass(room) {
+    return ROOMS[room]?.css || '';
+  }
+
+  function allForRoom(room) {
+    return state.entries.filter((entry) => entry.room === room);
+  }
+
+  function rankedForRoom(room) {
+    return allForRoom(room).filter((entry) => entry.status === 'completed')
+      .sort((a, b) => a.seconds - b.seconds || a.name.localeCompare(b.name));
+  }
+
+  function renderAdminList() {
+    const host = $('#entryList');
+    if (!host) return;
+    const query = normalizeName($('#searchInput')?.value || '');
+    const room = $('#listRoomFilter')?.value || 'all';
+    const result = $('#listResultFilter')?.value || 'all';
+    const entries = [...state.entries].filter((entry) =>
+      (!query || normalizeName(entry.name).includes(query))
+      && (room === 'all' || entry.room === room)
+      && (result === 'all' || entry.status === result))
+      .sort((a, b) => a.room.localeCompare(b.room) || a.name.localeCompare(b.name));
+    host.replaceChildren();
+    if (!entries.length) {
+      host.append(makeEl('p', 'empty-message', state.entries.length ? 'No entries match your search.' : 'No team entries yet. Add the first result using the form.'));
+      return;
+    }
+    for (const entry of entries) {
+      const item = makeEl('article', 'entry-item');
+      item.style.setProperty('--room-color', roomColor(entry.room));
+      const main = makeEl('div', 'entry-main');
+      main.append(makeEl('div', 'entry-name', entry.name), makeEl('div', 'entry-meta', `${ROOMS[entry.room].name} · ${entry.status === 'completed' ? 'Escaped' : 'Failed to escape'}`));
+      const time = makeEl('div', 'entry-time', entry.seconds == null ? '—' : timeLabel(entry.seconds));
+      const actions = makeEl('div', 'entry-actions');
+      actions.append(button('Edit', 'btn btn-small', () => editEntry(entry.id)), button('Delete', 'btn btn-small btn-danger', () => deleteEntry(entry.id)));
+      item.append(main, time, actions);
+      host.append(item);
+    }
+  }
+
+  function roomColor(room) {
+    return room === 'house' ? 'var(--house)' : room === 'museum' ? 'var(--museum)' : 'var(--breach)';
+  }
+
+  function renderPreview() {
+    const room = $('#previewRoom')?.value || 'house';
+    renderBoard($('#previewBoard'), room, 0, { compact: true, pageSize: 5 });
+  }
+
+  function makeEl(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = String(text);
+    return el;
+  }
+
+  function button(text, className, action, attrs = {}) {
+    const el = makeEl('button', className, text);
+    el.type = 'button';
+    Object.entries(attrs).forEach(([key, value]) => el.setAttribute(key, value));
+    el.addEventListener('click', action);
+    return el;
+  }
+
+  function crownIcon() {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 48 36');
+    svg.setAttribute('class', 'rank-crown');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M4 8l10 8 9-12 9 12 12-8-5 23H9L4 8zm5 26h30v2H9z');
+    svg.append(path);
+    return svg;
+  }
+
+  function makeLeaderRow(entry, index) {
+    const rank = index + 1;
+    const row = makeEl('div', `leader-row rank-${rank}`);
+    const badge = makeEl('div', 'rank-badge');
+    if (rank <= 3) badge.append(crownIcon());
+    badge.append(makeEl('span', 'rank-caption', `${rank}${rank === 1 ? 'ST' : rank === 2 ? 'ND' : rank === 3 ? 'RD' : ''}`));
+    row.append(badge, makeEl('div', 'leader-name', entry.name), makeEl('div', 'leader-time', timeLabel(entry.seconds)));
+    return row;
+  }
+
+  function renderBoard(host, room, page, { compact = false, pageSize = currentPageSize() } = {}) {
+    if (!host || !ROOMS[room]) return;
+    const info = ROOMS[room];
+    const ranked = rankedForRoom(room);
+    const failed = allForRoom(room).filter((entry) => entry.status === 'failed').length;
+    const totalPages = Math.max(1, Math.ceil(ranked.length / pageSize));
+    const safePage = Math.min(Math.max(0, page), totalPages - 1);
+    host.replaceChildren();
+    if (compact) host.classList.add('preview-board');
+    const panel = makeEl('section', `board-panel ${info.css}`);
+    const head = makeEl('header', 'board-head');
+    const titleWrap = makeEl('div');
+    titleWrap.append(makeEl('p', 'board-kicker', 'Escape times'), makeEl('h2', 'board-title', info.name));
+    head.append(titleWrap, makeEl('div', 'board-level', `${info.level} · ${ranked.length} escaped`));
+    const entries = makeEl('div', 'board-entries');
+    if (!ranked.length) {
+      entries.append(makeEl('div', 'board-empty', 'No successful escapes recorded yet'));
+    } else {
+      ranked.slice(safePage * pageSize, (safePage + 1) * pageSize).forEach((entry, i) => {
+        entries.append(makeLeaderRow(entry, safePage * pageSize + i));
+      });
+    }
+    const foot = makeEl('footer', 'board-foot');
+    foot.append(makeEl('span', '', `${failed} failed attempt${failed === 1 ? '' : 's'} · Fastest time wins`));
+    const pager = makeEl('div', 'pagination');
+    if (totalPages > 1 && !compact) {
+      pager.append(
+        button('‹', 'btn btn-small', () => setDisplayPage(Math.max(0, displayPage - 1)), { 'aria-label': 'Previous leaderboard page' }),
+        makeEl('span', '', `${safePage + 1} / ${totalPages}`),
+        button('›', 'btn btn-small', () => setDisplayPage(Math.min(totalPages - 1, displayPage + 1)), { 'aria-label': 'Next leaderboard page' }),
+      );
+    }
+    foot.append(pager);
+    panel.append(head, entries, foot);
+    host.append(panel);
+    if (compact) {
+      panel.classList.add('preview-panel');
+      host.classList.remove('preview-board');
+    }
+  }
+
+  function currentPageSize() {
+    const portrait = window.matchMedia('(orientation: portrait)').matches;
+    const available = Math.floor((window.innerHeight - (portrait ? 600 : 550)) / (portrait ? 150 : 100));
+    return Math.max(3, Math.min(10, available));
+  }
+
+  function activeDisplayRoom() {
+    return displayRoom === 'auto' ? ROOM_IDS[autoRoomIndex] : displayRoom;
+  }
+
+  function renderRoomSwitcher() {
+    const nav = $('#roomSwitcher');
+    nav.replaceChildren();
+    const options = [['auto', 'Auto-rotate'], ...ROOM_IDS.map((id) => [id, ROOMS[id].name])];
+    for (const [id, label] of options) {
+      nav.append(button(label, '', () => {
+        displayRoom = id;
+        if (id === 'auto') autoRoomIndex = 0;
+        displayPage = 0;
+        renderRoomSwitcher();
+        renderDisplayBoard();
+        resetDisplayTimers();
+      }, { 'aria-pressed': String(displayRoom === id), 'data-room': id }));
+    }
+  }
+
+  function renderDisplayBoard() {
+    const room = activeDisplayRoom();
+    renderBoard($('#displayBoard'), room, displayPage, { pageSize: currentPageSize() });
+  }
+
+  function renderDisplay() {
+    renderRoomSwitcher();
+    renderDisplayBoard();
+  }
+
+  function setDisplayPage(page) {
+    displayPage = page;
+    renderDisplayBoard();
+    resetPageTimer();
+  }
+
+  function startDisplayTimers() {
+    stopDisplayTimers();
+    pageTimer = setInterval(() => {
+      const room = activeDisplayRoom();
+      const pages = Math.max(1, Math.ceil(rankedForRoom(room).length / currentPageSize()));
+      if (pages > 1) {
+        displayPage = (displayPage + 1) % pages;
+        renderDisplayBoard();
+      }
+    }, PAGE_MS);
+    roomTimer = setInterval(() => {
+      if (displayRoom !== 'auto') return;
+      autoRoomIndex = (autoRoomIndex + 1) % ROOM_IDS.length;
+      displayPage = 0;
+      renderRoomSwitcher();
+      renderDisplayBoard();
+    }, ROOM_MS);
+  }
+
+  function stopDisplayTimers() {
+    clearInterval(pageTimer);
+    clearInterval(roomTimer);
+    pageTimer = null;
+    roomTimer = null;
+  }
+
+  function resetPageTimer() {
+    if (!$('#displayView').classList.contains('hidden')) startDisplayTimers();
+  }
+
+  function resetDisplayTimers() {
+    if (!$('#displayView').classList.contains('hidden')) startDisplayTimers();
+  }
+
+  function downloadFile(name, content, type) {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.style.display = 'none';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function exportJson() {
+    const payload = {
+      format: 'escape-room-offline-leaderboard',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      rooms: ROOMS,
+      entries: state.entries,
+    };
+    downloadFile(`escape-room-leaderboard-${dateStamp()}.json`, JSON.stringify(payload, null, 2), 'application/json');
+    showToast('JSON backup downloaded. Copy it to the USB drive.');
+  }
+
+  function exportCsv() {
+    const rows = [['Team', 'Room', 'Difficulty', 'Result', 'Time', 'Recorded']];
+    [...state.entries].sort((a, b) => a.room.localeCompare(b.room) || (a.seconds ?? Infinity) - (b.seconds ?? Infinity))
+      .forEach((entry) => rows.push([
+        entry.name, ROOMS[entry.room].name, ROOMS[entry.room].level,
+        entry.status === 'completed' ? 'Escaped' : 'Failed to escape',
+        entry.seconds == null ? '' : timeLabel(entry.seconds),
+        new Date(entry.createdAt).toLocaleString(),
+      ]));
+    const csv = rows.map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    downloadFile(`escape-room-leaderboard-${dateStamp()}.csv`, `\uFEFF${csv}`, 'text/csv;charset=utf-8');
+    showToast('CSV downloaded.');
+  }
+
+  function dateStamp() {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  async function importJson(file) {
+    if (!file) return;
+    let imported;
+    try {
+      imported = JSON.parse(await file.text());
+    } catch {
+      showToast('That file is not valid JSON.');
+      return;
+    }
+    const incoming = Array.isArray(imported) ? imported : imported?.entries;
+    if (!Array.isArray(incoming)) {
+      showToast('This backup does not contain a leaderboard entries list.');
+      return;
+    }
+    const valid = sanitizeEntries(incoming);
+    if (!valid.length && incoming.length) {
+      showToast('No valid entries were found. Current records were not changed.');
+      return;
+    }
+    const replace = window.confirm('Replace all current entries with this backup?\nChoose Cancel to review a separate merge confirmation.');
+    if (replace && !window.confirm(`Replace ${state.entries.length} current entries with ${valid.length} imported entries? This cannot be undone. Export a backup first if needed.`)) return;
+    if (!replace && !window.confirm('Merge entries from this backup with current entries? Existing teams with the same name in the same room will be skipped.')) {
+      return showToast('Import cancelled.');
+    }
+    if (replace) {
+      state.entries = valid;
+    } else {
+      const keys = new Set(state.entries.map((entry) => `${entry.room}:${normalizeName(entry.name)}`));
+      let added = 0;
+      for (const entry of valid) {
+        const key = `${entry.room}:${normalizeName(entry.name)}`;
+        if (keys.has(key)) continue;
+        keys.add(key);
+        state.entries.push({ ...entry, id: makeId() });
+        added++;
+      }
+      if (!added && valid.length) return showToast('Nothing imported: all teams already exist in those rooms.');
+      imported.addedCount = added;
+    }
+    await persistState();
+    renderAdminList();
+    renderPreview();
+    showToast(replace ? `Replaced data with ${valid.length} entries.` : `Imported ${imported.addedCount} new entries.`);
+  }
+
+  async function clearEntries() {
+    if (!state.entries.length) return showToast('There are no entries to clear.');
+    if (!window.confirm(`Delete all ${state.entries.length} saved entries?`)) return;
+    if (window.prompt('Type CLEAR to permanently remove these entries:') !== 'CLEAR') return showToast('Clear cancelled.');
+    state.entries = [];
+    clearEntryForm();
+    await persistState();
+    renderAdminList();
+    renderPreview();
+    showToast('All entries cleared.');
+  }
+
+  function setRoomTimesVisibility() {
+    const status = $('#resultStatus').value;
+    $('#minutesInput').required = status === 'completed';
+    $('#secondsInput').required = status === 'completed';
+    $('#timeRequirement').textContent = status === 'completed' ? '(required for successful escapes)' : '(optional for failed attempts)';
+  }
+
+  async function changePin() {
+    const pin = $('#newPin').value.trim();
+    if (!/^\d{4,12}$/.test(pin)) return showToast('PIN must contain 4–12 digits.');
+    if (!window.confirm('Change the facilitator PIN on this browser?')) return;
+    state.pin = pin;
+    $('#newPin').value = '';
+    await persistState();
+    showToast('Facilitator PIN updated on this browser.');
+  }
+
+  function openAdminLogin() {
+    $('#loginError').textContent = '';
+    switchScreen('login');
+    $('#pinInput').focus();
+  }
+
+  function bind() {
+    $('#adminEntryBtn').addEventListener('click', openAdminLogin);
+    $('#loginCancelBtn').addEventListener('click', () => switchScreen('welcome'));
+    $('#loginForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      unlockAdmin($('#pinInput').value);
+    });
+    $('#entryForm').addEventListener('submit', saveEntry);
+    $('#cancelEditBtn').addEventListener('click', clearEntryForm);
+    $('#resultStatus').addEventListener('change', setRoomTimesVisibility);
+    $('#searchInput').addEventListener('input', renderAdminList);
+    $('#listRoomFilter').addEventListener('change', renderAdminList);
+    $('#listResultFilter').addEventListener('change', renderAdminList);
+    $('#previewRoom').addEventListener('change', renderPreview);
+    $('#themeBtn').addEventListener('click', async () => { state.dark = !state.dark; applyTheme(); await persistState(); });
+    $('#displayThemeBtn').addEventListener('click', async () => { state.dark = !state.dark; applyTheme(); await persistState(); });
+    $('#homeDisplayBtn').addEventListener('click', () => switchScreen('display'));
+    $('#welcomeDisplayBtn').addEventListener('click', () => switchScreen('display'));
+    $('#displayModeBtn').addEventListener('click', () => switchScreen('display'));
+    $('#exitDisplayBtn').addEventListener('click', () => {
+      if (adminUnlocked) switchScreen('admin');
+      else openAdminLogin();
+    });
+    $('#fullscreenBtn').addEventListener('click', async () => {
+      try {
+        if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+        else await document.exitFullscreen();
+      } catch { showToast('Full screen is not available in this browser.'); }
+    });
+    $('#exportJsonBtn').addEventListener('click', exportJson);
+    $('#exportCsvBtn').addEventListener('click', exportCsv);
+    $('#saveNowBtn').addEventListener('click', async () => { await persistState(); showToast('Local save complete. Export a JSON file for a USB backup.'); });
+    $('#importJsonInput').addEventListener('change', async (event) => {
+      await importJson(event.target.files?.[0]);
+      event.target.value = '';
+    });
+    $('#clearDataBtn').addEventListener('click', clearEntries);
+    $('#changePinBtn').addEventListener('click', changePin);
+    $('#lockAdminBtn').addEventListener('click', () => {
+      adminUnlocked = false;
+      clearEntryForm();
+      switchScreen('welcome');
+    });
+    window.addEventListener('resize', () => {
+      if (!$('#displayView').classList.contains('hidden')) {
+        displayPage = 0;
+        renderDisplayBoard();
+        resetDisplayTimers();
+      }
+      renderPreview();
+    });
+    document.addEventListener('fullscreenchange', () => {
+      $('#fullscreenBtn').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+    });
+    window.addEventListener('beforeunload', () => {
+      if (saveStatusMode === 'saving') {
+        try { localStorage.setItem(LS_KEY, JSON.stringify({ version: 1, entries: state.entries, pin: state.pin, dark: state.dark })); } catch { /* best effort before close */ }
+      }
+    });
+  }
+
+  bind();
+  setRoomTimesVisibility();
+  loadState();
+})();
+</script>
+</body>
+</html>

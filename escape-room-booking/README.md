@@ -27,14 +27,14 @@ Booking, matchmaking and QR check-in for an escape room event with three rooms, 
 - **Day board:** every time slot × room, showing booked, checked in and payments to review. The current time slot is pinned on the event day. Tap a room to see its players, tick them in, close check-in early, or give a spot to a walk-in.
 - **Payments:** one receipt at a time. Approve sends the QR ticket; Reject asks for a reason and emails it. **Delete as spam** removes a fake booking without emailing anyone.
 - **Bookings:** search, filter, move a booking to another room or time, resend emails, and download a CSV.
-- **Standby:** add walk-ins who paid at the desk, see open spots, alert them, give them a spot, or mark them refunded. GCash and Maya payments need the reference number from the receipt, so a refund can go back to the right account.
+- **Standby:** add walk-ins who paid at the desk, see open spots, alert them, manually book them into a selected spot, or mark them refunded. Standby guests are never booked automatically. GCash and Maya payments need the reference number from the receipt, so a refund can go back to the right account.
 - **Emails:** every email the app made, with a preview.
 - **Settings:** event details, schedule, rooms, pictures, price, payment instructions, email, Google Sheet and password. **Clear all bookings** (two taps) removes every booking, receipt, walk-in, saved email and game result, for wiping test data before launch or after a rehearsal; settings and the password stay.
 
 **Door scanner** (`/staff/scan`)
 - The phone camera reads the QR code and shows a big **PAID** or **NOT PAID**, the room and time, and a checkbox for each player.
 - Scan the same QR again for late arrivals.
-- **Search** finds people without a QR. **Standby** gives open spots to walk-ins.
+- **Search** finds people without a QR. **Standby** lets staff manually book a walk-in into an open spot.
 
 **Game master** (`/staff/games`, staff password)
 - One phone or tablet per room. Pick your room once; the page remembers it and opens on the game that's running, or on the current time slot.
@@ -54,7 +54,7 @@ Booking, matchmaking and QR check-in for an escape room event with three rooms, 
 
 ## The rules it follows
 
-- Check-in closes when a time slot starts. Spots of players who haven't checked in then go to walk-ins on the standby list. Private rooms keep all 6 spots.
+- Check-in closes when a time slot starts. Any spots left by players who haven't checked in become available for staff to offer manually to standby guests; no standby guest is booked automatically. Private rooms keep all 6 spots.
 - Booked spots are non-refundable. Walk-ins who never get a spot are refunded and are marked **Refund due** after the event.
 - Rooms run however many players show up.
 - Full Team and Private Room need an empty room. Small groups fill rooms with enough open spots.
