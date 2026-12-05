@@ -2421,7 +2421,6 @@ function exportCsv(res) {
  */
 const MAX_CLUES = 3;
 const TV_TOP = 6; // rows per room on the TV
-const GM_HOURS = { from: '09:00', to: '18:00' }; // the game masters work 9 AM to 6 PM: their page lists games starting in these hours
 const UNDO_MS = 10 * 60 * 1000; // a Stop or Gave up tapped by mistake can be undone for this long
 
 const gameFor = (slotId, roomId) => db.games.find((g) => g.slotId === slotId && g.roomId === roomId);
@@ -2490,14 +2489,12 @@ function currentSlotId(day = eventDayState()) {
   return id;
 }
 
-/** The time slots the game master page lists: games starting within the game masters' hours. */
+/** Every configured and staff-added time slot is available to the game master, including evening slots. */
 function gmSlots() {
-  const from = toMin(GM_HOURS.from);
-  const to = toMin(GM_HOURS.to);
-  return allSlots().filter((s) => s.startMin >= from && s.startMin <= to);
+  return allSlots();
 }
 
-/** Everything the game master page needs: each time slot × room in the game masters' hours, with its teams and its game. */
+/** Everything the game master page needs: each time slot × room, with its teams and its game. */
 function gamesData() {
   settleGames();
   const now = Date.now();
