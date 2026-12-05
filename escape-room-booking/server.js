@@ -800,6 +800,7 @@ function isClosedOnline(slot) {
 const liveBookings = (slotId, roomId) => db.bookings.filter((b) => b.slotId === slotId && b.roomId === roomId && b.payment !== 'rejected');
 const placedWalkins = (slotId, roomId) => db.walkins.filter((w) => w.status === 'placed' && w.placed && w.placed.slotId === slotId && w.placed.roomId === roomId);
 const checkedInCount = (b) => b.players.filter((p) => p.inAt).length;
+const walkinCheckedInCount = (w) => Number.isInteger(w.checkedIn) ? Math.max(0, Math.min(w.size, w.checkedIn)) : w.size;
 
 function roomState(slot, roomId, excludeBookingId) {
   const cap = db.settings.roomCapacity;
@@ -817,7 +818,7 @@ function roomState(slot, roomId, excludeBookingId) {
     booked,
     players: sum(bs, (b) => b.players.length) + sum(pendingAdds, (r) => r.players.length) + walk,
     walkins: walk,
-    checkedIn: sum(bs, checkedInCount) + walk,
+    checkedIn: sum(bs, checkedInCount) + sum(placedWalkins(slot.id, roomId), walkinCheckedInCount),
     toReview: bs.filter((b) => b.payment === 'pending').length + pendingAdds.length,
     hasPrivate: bs.some((b) => b.type === 'private'),
     released,
@@ -2127,6 +2128,7 @@ async function walkinAction(req, res, id, action) {
       if (st.doorFree < w.size) throw httpError(409, st.doorFree ? `Only ${st.doorFree} spots are open there right now.` : 'No spots are open there right now.');
       w.status = 'placed';
       w.placed = { slotId: slot.id, roomId: room.id, at: new Date().toISOString() };
+      w.checkedIn = w.size;
       scheduleSync();
     } else {
       w.status = 'alerted';
@@ -2137,6 +2139,13 @@ async function walkinAction(req, res, id, action) {
   } else if (action === 'unplace') {
     w.status = 'waiting';
     w.placed = null;
+    w.checkedIn = 0;
+    scheduleSync();
+  } else if (action === 'checkin') {
+    if (w.status !== 'placed') throw httpError(409, 'Book this standby guest into a spot before checking them in.');
+    if (typeof body.checkedIn !== 'boolean') throw httpError(400, 'Choose whether this party is checked in.');
+    w.checkedIn = body.checkedIn ? w.size : 0;
+    w.checkedInAt = body.checkedIn ? new Date().toISOString() : null;
     scheduleSync();
   } else if (action === 'refund') {
     if (w.status === 'placed') throw httpError(409, 'This person got a spot. Undo the placement first.');
@@ -2450,7 +2459,7 @@ function roomTeams(slotId, roomId) {
     .filter((b) => b.payment === 'approved')
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .map((b) => ({ kind: 'booking', id: b.id, label: teamLabel(b), type: b.type, in: checkedInCount(b), of: b.players.length }));
-  for (const w of placedWalkins(slotId, roomId)) teams.push({ kind: 'walkin', id: w.id, label: walkinLabel(w), type: 'walkin', in: w.size, of: w.size });
+  for (const w of placedWalkins(slotId, roomId)) teams.push({ kind: 'walkin', id: w.id, label: walkinLabel(w), type: 'walkin', in: walkinCheckedInCount(w), of: w.size });
   return teams;
 }
 
@@ -2859,7 +2868,7 @@ async function routeApi(req, res, p) {
       const [, id, sub] = mm;
       if (m === 'DELETE' && !sub) return deleteWalkin(res, id);
       if (m === 'PUT' && sub === '/team-name') return updateWalkinName(req, res, id);
-      if (m === 'POST' && ['/alert', '/place', '/unplace', '/refund'].includes(sub)) return walkinAction(req, res, id, sub.slice(1));
+      if (m === 'POST' && ['/alert', '/place', '/unplace', '/checkin', '/refund'].includes(sub)) return walkinAction(req, res, id, sub.slice(1));
     }
   }
   throw httpError(404, 'Not found.');

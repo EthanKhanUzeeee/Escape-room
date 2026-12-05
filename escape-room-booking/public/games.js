@@ -978,7 +978,7 @@ function renderCard() {
   } else if (cell.teams.length) {
     parts.push(h('ul', { class: 'gm-team-list' }, cell.teams.map((t) => h('li', null,
       h('span', { class: 'gm-team-name', text: t.label }),
-      h('span', { class: `small ${t.in === t.of ? 'gm-ok' : t.in ? 'muted' : 'gm-warn'}`, text: t.type === 'walkin' ? `walk-in · ${plural(t.of, 'player')}` : `${t.in} of ${t.of} checked in` })))));
+      h('span', { class: `small ${t.in === t.of ? 'gm-ok' : t.in ? 'muted' : 'gm-warn'}`, text: `${t.type === 'walkin' ? 'walk-in · ' : ''}${t.in} of ${t.of} checked in` })))));
   } else {
     parts.push(h('p', { class: 'muted', text: 'Nobody is booked into this room for this time.' }));
   }

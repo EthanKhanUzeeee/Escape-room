@@ -377,9 +377,15 @@ function renderRoomDrawer() {
     return card;
   }));
   for (const w of walks) {
+    const checkedIn = Number.isInteger(w.checkedIn) ? Math.max(0, Math.min(w.size, w.checkedIn)) : w.size;
+    const isCheckedIn = checkedIn === w.size;
     roster.append(h('section', { class: 'roster-item' },
        h('header', null, h('div', null, h('strong', { text: w.teamName || w.name }), h('span', { class: 'small faint', text: ` · walk-in · ${plural(w.size, 'player')}` })), h('span', { class: 'pill pill-placed', text: 'Placed' })),
-      h('div', { class: 'contact-row' }, callText(w.phone, ''), h('button', { type: 'button', class: 'btn btn-small btn-ghost', text: 'Undo', onclick: () => walkinAction(w.id, 'unplace') }))));
+      h('div', { class: 'contact-row' },
+        h('span', { class: 'small strong', text: `${checkedIn} of ${w.size} checked in` }),
+        callText(w.phone, ''),
+        h('button', { type: 'button', class: 'btn btn-small btn-ghost', text: isCheckedIn ? 'Undo check-in' : 'Check in party', onclick: () => walkinAction(w.id, 'checkin', { checkedIn: !isCheckedIn }) }),
+        h('button', { type: 'button', class: 'btn btn-small btn-ghost', text: 'Undo booking', onclick: () => walkinAction(w.id, 'unplace') }))));
   }
   body.push(roster);
   drawerShell(slotRange(slot.start, slot.end), room.name, locks(room.difficulty), body, null);
@@ -853,7 +859,7 @@ async function walkinAction(id, action, body) {
   try {
     setStaffData(await staffCall(`/api/staff/walkins/${id}/${action}`, { method: 'POST', body: body || {} }));
     const w = STAFF.data.walkins.find((x) => x.id === id);
-    const msg = { place: `${w.name} got a spot`, alert: w && w.email ? `Alert emailed to ${w.name}` : `${w.name} marked as alerted`, unplace: 'Placement undone', refund: 'Marked as refunded' }[action];
+    const msg = { place: `${w.name} got a spot`, alert: w && w.email ? `Alert emailed to ${w.name}` : `${w.name} marked as alerted`, unplace: 'Placement undone', checkin: body && body.checkedIn ? `${w.name} checked in` : `${w.name} check-in undone`, refund: 'Marked as refunded' }[action];
     toast(msg);
   } catch (err) { toast(err.message, 'bad'); }
 }
