@@ -2116,6 +2116,58 @@ async function updateWalkinName(req, res, id) {
   json(res, 200, staffData());
 }
 
+function refreshGameTeamLabel(game, at) {
+  game.teams = Array.isArray(game.teams) ? game.teams : [];
+  game.label = game.teams.map((team) => team.label).filter(Boolean).join(' & ') || 'No team assigned';
+  game.editedAt = at;
+}
+
+/** Keep an already-recorded walk-in result attached to its corrected post-event room/time. */
+function moveWalkinGameResults(w, slotId, roomId, at) {
+  const sources = db.games.filter((game) =>
+    Array.isArray(game.teams) && game.teams.some((team) => team.kind === 'walkin' && team.id === w.id));
+  for (const source of sources) {
+    if (source.slotId === slotId && source.roomId === roomId) continue;
+    const team = source.teams.find((item) => item.kind === 'walkin' && item.id === w.id);
+    if (!team) continue;
+    const target = db.games.find((game) => game !== source && game.slotId === slotId && game.roomId === roomId);
+    if (target) {
+      source.teams = source.teams.filter((item) => !(item.kind === 'walkin' && item.id === w.id));
+      source.players = Math.max(0, (Number(source.players) || 0) - w.size);
+      refreshGameTeamLabel(source, at);
+      target.teams = Array.isArray(target.teams) ? target.teams : [];
+      if (!target.teams.some((item) => item.kind === 'walkin' && item.id === w.id)) {
+        target.teams.push({ ...team });
+        target.players = (Number(target.players) || 0) + w.size;
+      }
+      refreshGameTeamLabel(target, at);
+      if (!source.teams.length) db.games = db.games.filter((game) => game !== source);
+      continue;
+    }
+    if (source.teams.length === 1) {
+      source.slotId = slotId;
+      source.roomId = roomId;
+      refreshGameTeamLabel(source, at);
+      continue;
+    }
+    // A shared game stays with its other teams; give the corrected party its own copy of that result.
+    const correctedResult = {
+      ...source,
+      id: newId(),
+      slotId,
+      roomId,
+      label: team.label,
+      teams: [{ ...team }],
+      players: w.size,
+      editedAt: at,
+    };
+    source.teams = source.teams.filter((item) => !(item.kind === 'walkin' && item.id === w.id));
+    source.players = Math.max(0, (Number(source.players) || 0) - w.size);
+    refreshGameTeamLabel(source, at);
+    db.games.push(correctedResult);
+  }
+}
+
 async function walkinAction(req, res, id, action) {
   const w = findWalkin(id);
   const body = action === 'refund' || action === 'unplace' ? {} : await readJson(req);
@@ -2158,6 +2210,8 @@ async function walkinAction(req, res, id, action) {
     const room = roomById(body.roomId);
     if (!slot || !room) throw httpError(400, 'Pick a valid event room and time.');
     const at = new Date().toISOString();
+    const previousPlacement = w.placed ? { ...w.placed } : null;
+    moveWalkinGameResults(w, slot.id, room.id, at);
     w.status = 'placed';
     w.placed = { slotId: slot.id, roomId: room.id, at };
     w.checkedIn = w.size;
@@ -2167,6 +2221,7 @@ async function walkinAction(req, res, id, action) {
       walkinId: w.id,
       action: 'walkin-post-event-placement',
       name: w.teamName || w.name,
+      previousPlacement,
       slotId: slot.id,
       roomId: room.id,
       at,

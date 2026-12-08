@@ -808,7 +808,7 @@ function renderPostEventEdits() {
             method: 'POST',
             body: { slotId: slotSelect.value, roomId: roomSelect.value },
           }));
-          toast(`${w.teamName || w.name} placement corrected.`);
+          toast(`${w.teamName || w.name} placement and leaderboard updated.`);
         } catch (err) {
           toast(err.message, 'bad');
         } finally {
