@@ -798,14 +798,15 @@ function isClosedOnline(slot) {
 }
 
 const liveBookings = (slotId, roomId) => db.bookings.filter((b) => b.slotId === slotId && b.roomId === roomId && b.payment !== 'rejected');
-const placedWalkins = (slotId, roomId) => db.walkins.filter((w) => w.status === 'placed' && w.placed && w.placed.slotId === slotId && w.placed.roomId === roomId);
+const placedWalkins = (slotId, roomId, excludeWalkinId) => db.walkins.filter((w) => w.status === 'placed' && w.id !== excludeWalkinId && w.placed && w.placed.slotId === slotId && w.placed.roomId === roomId);
 const checkedInCount = (b) => b.players.filter((p) => p.inAt).length;
 const walkinCheckedInCount = (w) => Number.isInteger(w.checkedIn) ? Math.max(0, Math.min(w.size, w.checkedIn)) : w.size;
 
-function roomState(slot, roomId, excludeBookingId) {
+function roomState(slot, roomId, excludeBookingId, excludeWalkinId) {
   const cap = db.settings.roomCapacity;
   const bs = liveBookings(slot.id, roomId).filter((b) => b.id !== excludeBookingId);
-  const walk = sum(placedWalkins(slot.id, roomId), (w) => w.size);
+  const walks = placedWalkins(slot.id, roomId, excludeWalkinId);
+  const walk = sum(walks, (w) => w.size);
   const pendingAdds = db.playerRequests.filter((r) => r.slotId === slot.id && r.roomId === roomId && r.status === 'pending'
     && r.bookingId !== excludeBookingId);
   const additionsHeld = sum(pendingAdds, (r) => r.spots);
@@ -818,7 +819,7 @@ function roomState(slot, roomId, excludeBookingId) {
     booked,
     players: sum(bs, (b) => b.players.length) + sum(pendingAdds, (r) => r.players.length) + walk,
     walkins: walk,
-    checkedIn: sum(bs, checkedInCount) + sum(placedWalkins(slot.id, roomId), walkinCheckedInCount),
+    checkedIn: sum(bs, checkedInCount) + sum(walks, walkinCheckedInCount),
     toReview: bs.filter((b) => b.payment === 'pending').length + pendingAdds.length,
     hasPrivate: bs.some((b) => b.type === 'private'),
     released,
@@ -2141,6 +2142,16 @@ async function walkinAction(req, res, id, action) {
     w.placed = null;
     w.checkedIn = 0;
     scheduleSync();
+  } else if (action === 'move') {
+    if (w.status !== 'placed' || !w.placed) throw httpError(409, 'Only a placed standby guest can be moved.');
+    const slot = slotById(body.slotId);
+    const room = roomById(body.roomId);
+    if (!slot || !room) throw httpError(400, 'Pick the new room and time.');
+    if (isUnavailableSlot(slot)) throw httpError(409, 'This time slot is unavailable.');
+    const st = roomState(slot, room.id, null, w.id);
+    if (st.doorFree < w.size) throw httpError(409, st.doorFree ? `Only ${st.doorFree} spots are open there right now.` : 'No spots are open there right now.');
+    w.placed = { slotId: slot.id, roomId: room.id, at: new Date().toISOString() };
+    scheduleSync();
   } else if (action === 'checkin') {
     if (w.status !== 'placed') throw httpError(409, 'Book this standby guest into a spot before checking them in.');
     if (typeof body.checkedIn !== 'boolean') throw httpError(400, 'Choose whether this party is checked in.');
@@ -2867,7 +2878,7 @@ async function routeApi(req, res, p) {
       const [, id, sub] = mm;
       if (m === 'DELETE' && !sub) return deleteWalkin(res, id);
       if (m === 'PUT' && sub === '/team-name') return updateWalkinName(req, res, id);
-      if (m === 'POST' && ['/alert', '/place', '/unplace', '/checkin', '/refund'].includes(sub)) return walkinAction(req, res, id, sub.slice(1));
+      if (m === 'POST' && ['/alert', '/place', '/unplace', '/move', '/checkin', '/refund'].includes(sub)) return walkinAction(req, res, id, sub.slice(1));
     }
   }
   throw httpError(404, 'Not found.');

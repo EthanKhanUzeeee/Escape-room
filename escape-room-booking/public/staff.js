@@ -728,6 +728,16 @@ function renderStandby() {
       actions.push(callText(w.phone, first ? standbyMessage(first.slot, first.room) : ''));
       actions.push(armedButton('Mark refunded', 'Confirm refund', () => walkinAction(w.id, 'refund')));
     } else if (w.status === 'placed') {
+      const fits = spots.filter((o) => o.free >= w.size && (o.slot.id !== w.placed.slotId || o.room.id !== w.placed.roomId));
+      const sel = h('select', { 'aria-label': `New room and time for ${w.name}` }, fits.length
+        ? fits.map((o) => h('option', { value: `${o.slot.id}|${o.room.id}`, text: `${dateTag(o.slot.date)} · ${timeLabel(o.slot.start)} · ${o.room.name} (${o.free} open)` }))
+        : [h('option', { value: '', text: 'No other open spot fits yet' })]);
+      sel.disabled = !fits.length;
+      const pick = () => { const [slotId, roomId] = sel.value.split('|'); return { slotId, roomId }; };
+      actions.push(sel, h('button', {
+        type: 'button', class: 'btn btn-small btn-primary', disabled: !fits.length, text: 'Change room/time',
+        onclick: () => walkinAction(w.id, 'move', pick()),
+      }));
       actions.push(h('button', { type: 'button', class: 'btn btn-small btn-ghost', text: 'Undo placement', onclick: () => walkinAction(w.id, 'unplace') }));
     }
     const editName = h('button', { type: 'button', class: 'btn btn-small btn-ghost', text: 'Edit name/team' });
@@ -859,7 +869,7 @@ async function walkinAction(id, action, body) {
   try {
     setStaffData(await staffCall(`/api/staff/walkins/${id}/${action}`, { method: 'POST', body: body || {} }));
     const w = STAFF.data.walkins.find((x) => x.id === id);
-    const msg = { place: `${w.name} got a spot`, alert: w && w.email ? `Alert emailed to ${w.name}` : `${w.name} marked as alerted`, unplace: 'Placement undone', checkin: body && body.checkedIn ? `${w.name} checked in` : `${w.name} check-in undone`, refund: 'Marked as refunded' }[action];
+    const msg = { place: `${w.name} got a spot`, alert: w && w.email ? `Alert emailed to ${w.name}` : `${w.name} marked as alerted`, unplace: 'Placement undone', move: `${w.name} moved to ${whenLabel(w.placed.slotId, w.placed.roomId)}`, checkin: body && body.checkedIn ? `${w.name} checked in` : `${w.name} check-in undone`, refund: 'Marked as refunded' }[action];
     toast(msg);
   } catch (err) { toast(err.message, 'bad'); }
 }
