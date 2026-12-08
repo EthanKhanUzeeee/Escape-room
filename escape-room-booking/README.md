@@ -28,6 +28,7 @@ Booking, matchmaking and QR check-in for an escape room event with three rooms, 
 - **Payments:** one receipt at a time. Approve sends the QR ticket; Reject asks for a reason and emails it. **Delete as spam** removes a fake booking without emailing anyone.
 - **Bookings:** search, filter, move a booking to another room or time, resend emails, and download a CSV.
 - **Standby:** add walk-ins who paid at the desk, see open spots, alert them, manually book them into a selected spot, change the room or time for a placed party, check in or undo the check-in, or mark them refunded. Standby guests are never booked automatically. GCash and Maya payments need the reference number from the receipt, so a refund can go back to the right account.
+- **Post-event edits:** restore or correct a standby party’s past room/time placement without live capacity checks. This corrects the placement record only; game results on the leaderboard remain separate.
 - **Emails:** every email the app made, with a preview.
 - **Settings:** event details, schedule, rooms, pictures, price, payment instructions, email, Google Sheet and password. **Clear all bookings** (two taps) removes every booking, receipt, walk-in, saved email and game result, for wiping test data before launch or after a rehearsal; settings and the password stay.
 

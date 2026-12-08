@@ -1,7 +1,7 @@
 'use strict';
 /* Staff dashboard: day board, payment review, bookings, standby, emails, settings. */
 
-const TABS = ['board', 'payments', 'bookings', 'standby', 'email', 'emails', 'settings'];
+const TABS = ['board', 'payments', 'bookings', 'standby', 'post-event', 'email', 'emails', 'settings'];
 const A = {
   tab: 'board', reviewIdx: 0, filter: { q: '', pay: 'all', slot: 'all' }, drawer: null, mailId: null, settingsDirty: false,
   emailDateIndex: 0, emailSession: null, emailSelectedIds: new Set(), composePreviewKey: null,
@@ -144,6 +144,7 @@ function renderAll() {
   renderSlotFilter();
   renderBookings();
   renderStandby();
+  renderPostEventEdits();
   renderEmailDesk();
   renderEmails();
   renderSheetStatus();
@@ -771,6 +772,63 @@ function renderStandby() {
   }));
 }
 
+function renderPostEventEdits() {
+  const host = $('#postEventWalkins');
+  if (!host) return;
+  const d = STAFF.data;
+  const entries = d.walkins.filter((w) => w.status !== 'refunded');
+  if (!entries.length) {
+    host.replaceChildren(h('p', { class: 'empty', text: 'No standby entries to correct.' }));
+    return;
+  }
+  if (!d.slots.length || !d.rooms.length) {
+    host.replaceChildren(h('p', { class: 'empty', text: 'No event room/time slots are available to assign.' }));
+    return;
+  }
+  host.replaceChildren(...entries.map((w) => {
+    const preferredSlot = w.placed?.slotId || w.alertFor?.slotId || d.slots[0].id;
+    const preferredRoom = w.placed?.roomId || w.alertFor?.roomId || d.rooms[0].id;
+    const slotSelect = h('select', { 'aria-label': `Past event time for ${w.name}` },
+      d.slots.map((slot) => h('option', {
+        value: slot.id,
+        text: `${slot.date ? `${dateTag(slot.date)} · ` : ''}${slotRange(slot.start, slot.end)}${slot.extra ? ' · staff-only' : ''}`,
+      })));
+    slotSelect.value = d.slots.some((slot) => slot.id === preferredSlot) ? preferredSlot : d.slots[0].id;
+    const roomSelect = h('select', { 'aria-label': `Past event room for ${w.name}` },
+      d.rooms.map((room) => h('option', { value: room.id, text: room.name })));
+    roomSelect.value = d.rooms.some((room) => room.id === preferredRoom) ? preferredRoom : d.rooms[0].id;
+    const save = h('button', {
+      type: 'button',
+      class: 'btn btn-small btn-primary',
+      text: w.status === 'placed' ? 'Save corrected room/time' : 'Restore past placement',
+      onclick: async () => {
+        save.disabled = true;
+        try {
+          setStaffData(await staffCall(`/api/staff/walkins/${w.id}/post-place`, {
+            method: 'POST',
+            body: { slotId: slotSelect.value, roomId: roomSelect.value },
+          }));
+          toast(`${w.teamName || w.name} placement corrected.`);
+        } catch (err) {
+          toast(err.message, 'bad');
+        } finally {
+          save.disabled = false;
+        }
+      },
+    });
+    const status = w.status === 'placed' && w.placed
+      ? `Currently placed · ${whenLabel(w.placed.slotId, w.placed.roomId)}`
+      : `${w.status === 'alerted' ? 'Alerted standby' : 'Waiting standby'} · ${plural(w.size, 'player')}`;
+    return h('article', { class: 'wl' },
+      h('header', null,
+        h('div', null,
+          h('strong', { text: w.teamName || w.name }),
+          h('span', { class: 'small faint', text: ` · ${status}` })),
+        h('span', { class: `pill ${w.status === 'placed' ? 'pill-placed' : 'pill-waiting'}`, text: w.status === 'placed' ? 'Placed' : 'Not placed' })),
+      h('div', { class: 'wl-actions' }, slotSelect, roomSelect, save));
+  }));
+}
+
 function renderPlayerRequestReview() {
   const panel = $('#playerRequestReview');
   const queue = (STAFF.data.playerRequests || []).filter((r) => r.status === 'pending').sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -817,6 +875,7 @@ function auditSummary(entry) {
     return `${at} · Staff edited booking · ${(entry.previousPlayers || []).join(', ')} → ${(entry.players || []).join(', ')}; team "${entry.previousTeamName || '—'}" → "${entry.teamName || '—'}"`;
   }
   if (entry.action === 'walkin-team-name-edited') return `${at} · Walk-in team name edited · "${entry.previousTeamName || '—'}" → "${entry.teamName || '—'}"`;
+  if (entry.action === 'walkin-post-event-placement') return `${at} · Post-event standby placement · "${entry.name}" → ${whenLabel(entry.slotId, entry.roomId)}`;
   return `${at} · ${entry.action} · ${(entry.players || []).join(', ')} · ${staffMoney(entry.amount || 0)}${entry.reason ? ` · ${entry.reason}` : ''}`;
 }
 

@@ -2152,6 +2152,27 @@ async function walkinAction(req, res, id, action) {
     if (st.doorFree < w.size) throw httpError(409, st.doorFree ? `Only ${st.doorFree} spots are open there right now.` : 'No spots are open there right now.');
     w.placed = { slotId: slot.id, roomId: room.id, at: new Date().toISOString() };
     scheduleSync();
+  } else if (action === 'post-place') {
+    if (w.status === 'refunded') throw httpError(409, 'A refunded standby entry cannot be restored. Update the refund record first.');
+    const slot = slotById(body.slotId);
+    const room = roomById(body.roomId);
+    if (!slot || !room) throw httpError(400, 'Pick a valid event room and time.');
+    const at = new Date().toISOString();
+    w.status = 'placed';
+    w.placed = { slotId: slot.id, roomId: room.id, at };
+    w.checkedIn = w.size;
+    w.checkedInAt = at;
+    db.modificationAudit.unshift({
+      id: newId(),
+      walkinId: w.id,
+      action: 'walkin-post-event-placement',
+      name: w.teamName || w.name,
+      slotId: slot.id,
+      roomId: room.id,
+      at,
+    });
+    if (db.modificationAudit.length > 2000) db.modificationAudit.length = 2000;
+    scheduleSync();
   } else if (action === 'checkin') {
     if (w.status !== 'placed') throw httpError(409, 'Book this standby guest into a spot before checking them in.');
     if (typeof body.checkedIn !== 'boolean') throw httpError(400, 'Choose whether this party is checked in.');
@@ -2878,7 +2899,7 @@ async function routeApi(req, res, p) {
       const [, id, sub] = mm;
       if (m === 'DELETE' && !sub) return deleteWalkin(res, id);
       if (m === 'PUT' && sub === '/team-name') return updateWalkinName(req, res, id);
-      if (m === 'POST' && ['/alert', '/place', '/unplace', '/move', '/checkin', '/refund'].includes(sub)) return walkinAction(req, res, id, sub.slice(1));
+      if (m === 'POST' && ['/alert', '/place', '/unplace', '/move', '/post-place', '/checkin', '/refund'].includes(sub)) return walkinAction(req, res, id, sub.slice(1));
     }
   }
   throw httpError(404, 'Not found.');

@@ -35,6 +35,7 @@
         <button class="tab" role="tab" type="button" data-tab="payments">Payments<span class="count" id="payBadge" hidden></span></button>
         <button class="tab" role="tab" type="button" data-tab="bookings">Bookings</button>
         <button class="tab" role="tab" type="button" data-tab="standby">Standby<span class="count" id="standbyBadge" hidden></span></button>
+        <button class="tab" role="tab" type="button" data-tab="post-event">Post-event edits</button>
         <button class="tab" role="tab" type="button" data-tab="email">Email &amp; contacts</button>
         <button class="tab" role="tab" type="button" data-tab="emails">Email history</button>
         <button class="tab" role="tab" type="button" data-tab="settings">Settings</button>
@@ -130,6 +131,16 @@
         <div class="form-actions"><button class="btn btn-primary" type="submit">Add to standby</button></div>
       </form>
       <div class="wl-list" id="walkinList"></div>
+    </section>
+
+    <!-- Post-event corrections -->
+    <section id="tab-post-event" class="stack" role="tabpanel" hidden>
+      <div class="panel">
+        <div class="panel-head"><h2>Correct standby room assignments</h2></div>
+        <p class="small muted">Use this after the event to restore or correct a standby party’s room and time, including past sessions. This is a record correction: it skips live capacity checks and sends no guest notifications.</p>
+        <p class="small faint">This changes the standby placement record only; it does not rewrite a game result already recorded on the leaderboard.</p>
+      </div>
+      <div class="wl-list" id="postEventWalkins"></div>
     </section>
 
     <!-- Email and contact desk -->
