@@ -49,6 +49,7 @@ Booking, matchmaking and QR check-in for an escape room event with three rooms, 
 
 **TV leaderboard** (`/leaderboard`, no password)
 - Open it on the laptop connected to the TV and click **Full screen**. The three rooms sit side by side: each room's top 6 with escape time (mm:ss) and clues used, medals for 1st to 3rd, and the game in the room right now with its time left.
+- Switch between **Top 6** and **All timed teams**. The full-results view keeps each room separate and lists every successful escape, fastest first.
 - The whole board scales with the screen, so a 720p, 1080p or 4K TV shows the same layout at the same proportions. An upright screen or a phone gets the rooms stacked instead.
 - It checks for new results every 5 seconds. A team that just made the board glows for a few seconds.
 

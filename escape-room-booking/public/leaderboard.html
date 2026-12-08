@@ -19,6 +19,11 @@
   <div class="tv-head-side"><button class="tv-full" id="fullBtn" type="button">Full screen</button></div>
 </header>
 
+<nav class="tv-tabs" id="viewTabs" role="tablist" aria-label="Leaderboard view">
+  <button class="tv-tab is-active" id="topTab" type="button" role="tab" aria-selected="true" aria-controls="rooms" tabindex="0">Top 6</button>
+  <button class="tv-tab" id="allTab" type="button" role="tab" aria-selected="false" aria-controls="rooms" tabindex="-1">All timed teams</button>
+</nav>
+
 <main class="tv-rooms" id="rooms" aria-live="polite"></main>
 
 <p class="tv-status" id="status" role="status" hidden>Can't reach the app. Retrying…</p>

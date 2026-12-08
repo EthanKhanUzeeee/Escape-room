@@ -6,7 +6,7 @@
  * (whole seconds; an earlier game wins a tie). Each room is dressed by its tone (house, museum, lab) in the CSS.
  */
 
-const T = { data: null, sig: '', receivedAt: 0, seen: null, failures: 0, idleTimer: null };
+const T = { data: null, sig: '', receivedAt: 0, seen: null, failures: 0, idleTimer: null, view: 'top' };
 const PLACES = ['1st', '2nd', '3rd'];
 // the room name shown on the TV for each look; remove a line to use the name from Settings › Rooms instead
 const NAME_OVERRIDE = { lab: 'Containment Breach' };
@@ -27,13 +27,13 @@ async function load() {
     const d = await api('/api/leaderboard');
     T.failures = 0;
     $('#status').hidden = true;
-    const ids = new Set(d.rooms.flatMap((r) => r.top.map((e) => e.id)));
+    const ids = new Set(d.rooms.flatMap((r) => (r.all || r.top).map((e) => e.id)));
     const fresh = T.seen ? new Set([...ids].filter((id) => !T.seen.has(id))) : new Set();
     T.seen = ids;
     T.data = d;
     T.receivedAt = Date.now();
     // only redraw when a result or the game in a room changed, so the screen never flickers
-    const sig = JSON.stringify(d.rooms.map((r) => [r.name, r.top, r.live && [r.live.label, r.live.paused]]));
+    const sig = JSON.stringify(d.rooms.map((r) => [r.name, r.top, r.all, r.live && [r.live.label, r.live.paused]]));
     if (sig !== T.sig || fresh.size) {
       T.sig = sig;
       render(fresh);
@@ -51,6 +51,13 @@ function mmss(totalSec) {
 
 function render(fresh) {
   const d = T.data;
+  document.body.classList.toggle('is-all-times', T.view === 'all');
+  $('#topTab').classList.toggle('is-active', T.view === 'top');
+  $('#topTab').setAttribute('aria-selected', String(T.view === 'top'));
+  $('#topTab').tabIndex = T.view === 'top' ? 0 : -1;
+  $('#allTab').classList.toggle('is-active', T.view === 'all');
+  $('#allTab').setAttribute('aria-selected', String(T.view === 'all'));
+  $('#allTab').tabIndex = T.view === 'all' ? 0 : -1;
   $('#rooms').replaceChildren(...d.rooms.map((r, i) => roomColumn(r, i, fresh, d)));
 }
 
@@ -110,14 +117,19 @@ function blood() {
 function roomColumn(r, i, fresh, d) {
   const tone = roomStory(r, i).tone;
   const name = NAME_OVERRIDE[tone] || r.name;
-  const rows = Array.from({ length: d.tvTop }, (_, k) => (r.top[k] ? entryRow(r.top[k], fresh.has(r.top[k].id), d.maxClues, tone) : emptyRow(k + 1, tone)));
+  const entries = T.view === 'all' ? (r.all || r.top) : r.top;
+  const rows = T.view === 'all'
+    ? entries.length
+      ? entries.map((entry) => entryRow(entry, fresh.has(entry.id), d.maxClues, tone))
+      : [emptyRow(1, tone)]
+    : Array.from({ length: d.tvTop }, (_, k) => (r.top[k] ? entryRow(r.top[k], fresh.has(r.top[k].id), d.maxClues, tone) : emptyRow(k + 1, tone)));
   // the top 3 get taller rows, like a podium
-  const tpl = Array.from({ length: d.tvTop }, (_, k) => `minmax(0, ${[1.45, 1.2, 1.1][k] || 1}fr)`).join(' ');
-  return h('section', { class: `tv-room tone-${tone}`, 'aria-label': `${name} top ${d.tvTop}` },
+  const tpl = T.view === 'all' ? 'none' : Array.from({ length: d.tvTop }, (_, k) => `minmax(0, ${[1.45, 1.2, 1.1][k] || 1}fr)`).join(' ');
+  return h('section', { class: `tv-room tone-${tone}${T.view === 'all' ? ' is-all-times' : ''}`, 'aria-label': `${name} ${T.view === 'all' ? 'all timed teams' : `top ${d.tvTop}`}` },
     h('header', { class: 'tv-room-head' },
       h('h2', { class: 'tv-room-name', text: name }),
       h('span', { class: 'tv-level', text: levelName(r.difficulty) })),
-    h('div', { class: 'tv-cols', 'aria-hidden': 'true' }, h('span'), h('span', { text: 'Team' }), h('span', { text: 'Time · clues' })),
+    h('div', { class: 'tv-cols', 'aria-hidden': 'true' }, h('span', { text: T.view === 'all' ? 'Rank' : '' }), h('span', { text: 'Team' }), h('span', { text: 'Time · clues' })),
     h('ol', { class: 'tv-list', style: `--tpl: ${tpl}` }, rows),
     liveStrip(r),
     tone === 'lab' ? blood() : null);
@@ -204,6 +216,15 @@ function tickLive() {
 /** Full screen on request, and the mouse pointer and button hide after a few still seconds. */
 function bindScreen() {
   const btn = $('#fullBtn');
+  $('#topTab').addEventListener('click', () => { T.view = 'top'; if (T.data) render(new Set()); });
+  $('#allTab').addEventListener('click', () => { T.view = 'all'; if (T.data) render(new Set()); });
+  $('#viewTabs').addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === 'Home' || event.key === 'ArrowLeft' ? $('#topTab') : $('#allTab');
+    next.focus();
+    next.click();
+  });
   if (!document.documentElement.requestFullscreen) btn.hidden = true;
   btn.addEventListener('click', () => { document.documentElement.requestFullscreen().catch(() => {}); });
   document.addEventListener('fullscreenchange', () => { btn.hidden = !!document.fullscreenElement; });

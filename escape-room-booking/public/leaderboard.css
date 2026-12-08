@@ -27,6 +27,9 @@ body.tv.is-idle { cursor: none; }
 .tv-full { min-height: 2.6rem; padding: 0 1.1rem; border: 0.0625rem solid #5a4d3e; border-radius: 0.5rem; background: transparent; color: #b9a98f; font: 600 0.9rem/1 "Inter", sans-serif; cursor: pointer; }
 .tv-full:hover { color: #fff; border-color: #9a8869; }
 body.tv.is-idle .tv-full { visibility: hidden; }
+.tv-tabs { display: flex; justify-content: center; gap: 0.5rem; }
+.tv-tab { min-height: 2.6rem; padding: 0.5rem 1.1rem; border: 0.0625rem solid #5a4d3e; border-radius: 99rem; background: #17130f; color: #b9a98f; font: 700 0.9rem/1 "Inter", sans-serif; cursor: pointer; }
+.tv-tab:hover, .tv-tab.is-active { border-color: #c69b52; background: #322516; color: #f3ead8; }
 
 /* -------------------------------------------------------------------- rooms */
 .tv-rooms { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.75rem; }
@@ -52,6 +55,7 @@ body.tv.is-idle .tv-full { visibility: hidden; }
 
 /* the top 3 stand taller, like a podium, and the rows share the box so six always fill it */
 .tv-list { flex: 1; min-height: 0; display: grid; grid-template-rows: var(--tpl, repeat(6, minmax(0, 1fr))); gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.tv-room.is-all-times .tv-list { grid-template-rows: none; grid-auto-rows: minmax(3.8rem, auto); overflow-y: auto; padding-right: 0.25rem; scrollbar-color: #756247 #17130f; scrollbar-width: thin; }
 .tv-row { min-height: 0; padding: 0.4rem 1rem; background: var(--row); color: var(--row-ink); border: var(--row-border); border-radius: var(--row-radius); box-shadow: var(--row-shadow); }
 .tv-row.rank-1 { background: var(--row-1); }
 
@@ -228,6 +232,8 @@ body.tv.is-idle .tv-full { visibility: hidden; }
   .tv-title { grid-column: 1; justify-self: start; font-size: clamp(2.4rem, 7vw, 3.6rem); }
   .tv-rooms { grid-template-columns: minmax(0, 1fr); gap: clamp(1rem, 2.5vw, 1.75rem); }
   .tv-room { padding: clamp(1rem, 3vw, 1.75rem); }
+  .tv-room.is-all-times { overflow: visible; }
+  .tv-room.is-all-times .tv-list { flex: none; overflow: visible; }
   .tv-room-head { min-height: 0; }
   .tv-list { grid-template-rows: none; grid-auto-rows: minmax(4.4rem, auto); }
   .tv-team { font-size: 1.25rem; } .rank-1 .tv-team { font-size: 1.5rem; }

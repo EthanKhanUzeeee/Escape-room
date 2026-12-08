@@ -2536,11 +2536,13 @@ function leaderboardData() {
     tvTop: TV_TOP,
     rooms: db.rooms.map((r) => {
       const live = db.games.filter((g) => g.roomId === r.id && isLive(g)).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+      const all = roomRanking(r.id).map((g, i) => ({ id: g.id, rank: i + 1, label: g.label, clues: g.clues, escapeSec: Math.floor(g.escapeMs / 1000) }));
       return {
         id: r.id,
         name: r.name,
         difficulty: r.difficulty,
-        top: roomRanking(r.id).slice(0, TV_TOP).map((g, i) => ({ id: g.id, rank: i + 1, label: g.label, clues: g.clues, escapeSec: Math.floor(g.escapeMs / 1000) })),
+        top: all.slice(0, TV_TOP),
+        all,
         live: live ? { label: live.label, paused: live.status === 'paused', leftMs: Math.max(0, live.limitMs - playedMs(live, now)) } : null,
       };
     }),
